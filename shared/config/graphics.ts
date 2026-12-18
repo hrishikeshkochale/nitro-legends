@@ -1,0 +1,43 @@
+// Rendering quality presets and effect tuning.
+export type QualityName = 'low' | 'medium' | 'high' | 'ultra';
+export interface QualityPreset {
+  pixelRatioMax: number;
+  shadows: boolean;
+  shadowMapSize: number;
+  bloom: boolean;
+  ssao: boolean;
+  smaa: boolean;
+  motionBlur: boolean;
+  smokeMax: number;
+  skidMax: number;
+  sceneryDensity: number;
+  drawDistance: number;
+  envMapSize: number;
+}
+export const QUALITY: Record<QualityName, QualityPreset> = {
+  low: { pixelRatioMax: 1, shadows: false, shadowMapSize: 512, bloom: false, ssao: false, smaa: false, motionBlur: false, smokeMax: 120, skidMax: 600, sceneryDensity: 0.4, drawDistance: 900, envMapSize: 64 },
+  medium: { pixelRatioMax: 1.25, shadows: true, shadowMapSize: 1024, bloom: true, ssao: false, smaa: true, motionBlur: true, smokeMax: 260, skidMax: 1200, sceneryDensity: 0.7, drawDistance: 1600, envMapSize: 128 },
+  high: { pixelRatioMax: 1.5, shadows: true, shadowMapSize: 2048, bloom: true, ssao: true, smaa: true, motionBlur: true, smokeMax: 420, skidMax: 2000, sceneryDensity: 1, drawDistance: 2600, envMapSize: 256 },
+  ultra: { pixelRatioMax: 2, shadows: true, shadowMapSize: 4096, bloom: true, ssao: true, smaa: true, motionBlur: true, smokeMax: 700, skidMax: 3200, sceneryDensity: 1.3, drawDistance: 4000, envMapSize: 256 },
+};
+export const FX = {
+  toneMappingExposure: 1.0,
+  bloomIntensity: 1.1,
+  bloomThreshold: 0.82,
+  bloomSmoothing: 0.25,
+  ssaoIntensity: 1.6,
+  motionBlurMax: 0.055, // radial blur strength at top speed + nitro
+  motionBlurStartSpeed: 0.45, // fraction of top speed where blur starts
+  speedLinesStart: 0.6,
+  smokeLife: 1.6,
+  smokeSize: 1.4,
+  smokeGrowth: 3.2,
+  smokeEmitPerSec: 40,
+  skidWidth: 0.28,
+  skidFadeSec: 14,
+  skidMinSlip: 0.22,
+  sparkCount: 160,
+  sparkLife: 0.45,
+  flameLength: 0.9,
+  gpuAutoDetectHighCores: 8,
+} as const;

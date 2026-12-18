@@ -1,0 +1,145 @@
+// Physics world + vehicle controller tuning. Every number that affects driving lives here.
+export const PHYSICS = {
+  gravity: 14.5, // m/s^2, heavier than real for planted arcade feel
+  fixedDt: 1 / 120, // simulation step (s)
+  maxSubSteps: 8, // per rendered frame
+  groundFriction: 0.4,
+  wallFriction: 0.05, // walls are slippery so cars scrape along instead of sticking
+  wallRestitution: 0.15,
+  wallHeight: 1.6,
+  wallThickness: 0.6,
+  carRestitution: 0.25,
+  carFriction: 0.3,
+  killPlaneBelowTrack: 40, // reset if this far under lowest road point
+} as const;
+
+export const VEHICLE = {
+  // Chassis geometry (defaults; per-car models may scale it)
+  chassisHalf: { x: 0.98, y: 0.32, z: 2.25 },
+  comOffsetY: -0.28, // centre of mass below chassis centre (stability)
+  inertiaScale: { x: 1.3, y: 1.15, z: 1.1 }, // multipliers on box inertia
+  wheelRadius: 0.36,
+  wheelWidth: 0.3,
+  wheelbaseHalf: 1.42,
+  trackHalf: 0.86,
+  wheelAttachY: -0.05, // suspension top relative to chassis centre
+
+  // Suspension
+  suspensionRest: 0.38,
+  suspensionTravel: 0.3,
+  springHz: 1.9,
+  dampingRatioBump: 0.32,
+  dampingRatioRebound: 0.55,
+  antiRoll: 0.75, // fraction of spring rate used by anti-roll bars
+  maxSuspensionForceMul: 5, // cap per-wheel force as multiple of static corner load
+  tireForceHeight: 0.35, // 0 = apply at contact point, 1 = at COM height (reduces roll)
+
+  // Tyres
+  muLateral: 1.65,
+  muLongitudinal: 1.5,
+  handlingMuPerStat: 0.035, // added lateral mu per handling stat point above 5
+  awdGripBonus: 0.06,
+  slipPeak: 0.13, // rad, slip angle of peak lateral force
+  slipFalloff: 0.82, // force fraction retained far past the peak
+  lowSpeedSlipRef: 3.0, // m/s, floor for slip-angle denominator
+  rollingResistance: 0.012,
+  idleBrakeSpeed: 0.8, // m/s, below this with no input the car parks
+  parkingDamping: 6,
+
+  // Aero
+  downforcePerV2: 0.0011, // N per (m/s)^2 per kg
+  aeroBalanceFront: 0.45,
+
+  // Steering
+  maxSteerLow: 0.58, // rad at standstill
+  maxSteerHigh: 0.085, // rad at steerSpeedRef
+  steerSpeedRef: 75, // m/s
+  steerSpeedCurve: 1.25,
+  steerRate: 4.8, // rad/s of input change
+  steerReturnRate: 7,
+  driftSteerBonus: 0.22, // extra steer range during drift for countersteer (rad)
+
+  // Engine & drivetrain
+  powerScale: 0.62, // real hp -> game watts multiplier
+  launchAccelRWD: 9.6, // m/s^2 traction-limited launch
+  launchAccelAWD: 10.4,
+  launchAccelPerAccelStat: 0.45,
+  idleRpm: 1000,
+  powerCurvePeak: 0.86, // fraction of redline where power peaks
+  powerCurveLow: 0.42, // power fraction at idle
+  topGearOverspeed: 1.07, // top gear redline speed vs configured top speed
+  shiftUpRpm: 0.93,
+  shiftDownRpm: 0.5,
+  shiftTime: 0.12, // s without drive during a shift
+  brakeDecel: 15, // m/s^2 at full brake (before mu clamp)
+  brakeFront: 0.62,
+  reverseMaxSpeed: 14,
+  reverseAccel: 6,
+  engineBrake: 0.9, // m/s^2 decel off-throttle
+  nitroPowerMul: 1.55,
+  nitroTopSpeedMul: 1.1,
+  nitroLaunchMul: 1.3,
+
+  // Arcade assists
+  yawDamping: 0.55, // extra yaw damping when gripping (fraction of inertia)
+  angularDamping: 0.3,
+  linearDamping: 0.0,
+  airUprightTorque: 7.0,
+  airDampingAng: 2.2,
+  groundUprightTorque: 2.5,
+  steerAssistYaw: 0.45, // blends yaw rate toward steering target at low/mid speed
+} as const;
+
+export const DRIFT = {
+  minSpeed: 11, // m/s to enter/maintain a drift
+  handbrakeRearGrip: 0.3, // rear lateral mu multiplier while handbrake held
+  handbrakeLongMu: 0.8,
+  rearGripRWD: 0.62, // rear lateral mu multiplier while drifting
+  rearGripAWD: 0.82,
+  driftStatGripPerPoint: 0.018, // reduces rear grip with drift stat
+  enterAngle: 0.17, // rad slip (body vs velocity) to register drift state
+  exitAngle: 0.14, // rad, drift ends below this for exitHold seconds
+  exitHold: 0.35,
+  brakeTapMax: 0.3, // s, brake press shorter than this + steer starts a drift
+  entryYawKick: 1.15, // rad/s yaw impulse on handbrake/brake-tap entry
+  targetAngle: 0.6, // rad (~34 deg) neutral-steer drift angle
+  steerAngleRange: 0.32, // rad added/removed by full in/counter steer
+  throttleAngle: 0.1, // rad added at full throttle
+  minTargetAngle: 0.26,
+  maxTargetAngle: 0.92,
+  assistGainRWD: 3.6, // yaw-rate controller gain (1/s)
+  assistGainAWD: 1.9,
+  assistGainPerStat: 0.12,
+  maxAssistYawAccel: 6.5, // rad/s^2
+  momentumKeep: 0.75, // fraction of lateral tyre drag returned along velocity
+  driveAlongVelocity: 0.6, // fraction of drive force applied along velocity in drift
+} as const;
+
+export const NITRO = {
+  capacityBase: 3.2, // seconds of boost at capacity stat 5
+  capacityPerStat: 0.25,
+  startFill: 0.35, // fraction at race start
+  fillDriftPerSec: 0.12, // fraction/s while drifting (scaled by angle factor)
+  fillSlipstreamPerSec: 0.07,
+  fillNearMiss: 0.06,
+  fillAirPerSec: 0.15,
+  slipstreamRange: 22, // m behind another car
+  slipstreamCone: 0.25, // rad half-angle
+  slipstreamMinSpeed: 25,
+  slipstreamDragReduction: 0.25,
+  nearMissDist: 2.4,
+  nearMissMinRelSpeed: 12,
+  nearMissCooldown: 1.5,
+  minAirTime: 0.25,
+} as const;
+
+export const RESET = {
+  flippedUpDot: 0.15, // body up · world up below this counts as flipped
+  flippedTime: 1.8,
+  stuckSpeed: 1.0,
+  stuckTime: 4.0, // when throttle held and not moving
+  offRoadDistance: 4, // m beyond road edge
+  offRoadTime: 3.0,
+  resetLift: 1.2,
+  invulnTime: 1.0,
+} as const;
