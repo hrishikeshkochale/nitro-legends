@@ -3,11 +3,14 @@ import { LOBBY, MODES } from '../../../shared/config';
 import { CARS, carDisplayName, getCar } from '../../../shared/cars';
 import { MODE_IDS, MODE_LABELS, PlayerView, RoomSettings, RoomView } from '../../../shared/lobby';
 import { tracksForMode } from '../../../shared/tracks/defs';
+import { parseDriver } from '../../../shared/drivers';
+import { avatarThumb } from '../render/avatarThumbs';
 import { button, el, select } from './dom';
 
 export interface LobbyActions {
   settings(patch: Partial<RoomSettings>): void;
   profile(patch: { carId?: string; paint?: string }): void;
+  garage(): void;
   ready(on: boolean): void;
   start(): void;
   chat(text: string): void;
@@ -107,13 +110,18 @@ export class LobbyScreen {
     this.players.innerHTML = '';
     for (const p of list) {
       const row = el('div', `player-row${p.id === me ? ' me' : ''}${p.connected ? '' : ' away'}`);
-      const sw = el('span', 'swatch'); sw.style.background = p.paint;
+      const drv = parseDriver(p.driver);
+      const av = el('img', 'pav');
+      av.src = avatarThumb(drv.look);
+      av.alt = drv.name;
+      av.style.boxShadow = `0 0 0 2px ${p.paint}`;
       const nm = el('span', 'pname', p.name);
       if (p.id === st.hostId) nm.append(el('span', 'crown', ' ♛'));
+      nm.append(el('small', '', `${drv.name} · Lv ${p.level}`));
       const car = el('span', 'pcar muted', getCar(p.carId).name);
       const ping = el('span', 'pping muted', p.connected ? `${p.ping} ms` : 'reconnecting…');
       const rd = el('span', `pready ${p.ready || p.id === st.hostId ? 'on' : ''}`, p.id === st.hostId ? 'HOST' : p.ready ? 'READY' : '—');
-      row.append(sw, nm, car, ping, rd);
+      row.append(av, nm, car, ping, rd);
       this.players.append(row);
     }
     this.renderSettings(st, host);
@@ -202,7 +210,9 @@ export class LobbyScreen {
       d.title = col;
       sw.append(d);
     }
-    b.append(car, stats, sw);
+    const garage = button('Open garage — paint, finish & driver', () => this.a.garage(), 'btn small');
+    garage.id = 'lobby-garage-btn';
+    b.append(car, stats, sw, garage);
   }
 }
 

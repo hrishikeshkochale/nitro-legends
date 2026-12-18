@@ -5,6 +5,8 @@ export const UI = {
   emoteDurationMs: 2500,
   popupDurationMs: 1400,
   catchphraseMs: 2600,
+  catchphraseCooldownMs: 5000,
+  tagHeight: 1.6,
 } as const;
 export const PROGRESSION = {
   xpPerRace: 100,

@@ -96,9 +96,10 @@ label.lbl { font-size: 12px; letter-spacing: 2px; color: var(--muted); text-tran
 
 /* ---------- Lobby ---------- */
 .code-input { text-transform: uppercase; letter-spacing: 6px; font-weight: 900; text-align: center; max-width: 170px; }
-.lobby-wrap { display: flex; gap: 18px; width: min(1100px, 94vw); height: min(640px, 88vh); }
-.lobby-left { flex: 1.1; display: flex; flex-direction: column; min-width: 0; }
-.lobby-right { flex: 1; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; }
+.lobby-wrap { display: flex; gap: 18px; justify-content: space-between; width: min(1280px, 96vw); height: min(660px, 90vh); }
+.lobby-left { flex: 0 1 430px; display: flex; flex-direction: column; min-width: 0; }
+.lobby-right { flex: 0 1 400px; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; min-width: 0; }
+@media (max-width: 900px) { .lobby-left, .lobby-right { flex: 1 1 0; } }
 .lobby-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .lobby-head .lbl { margin: 0; }
 .lobby-head .row { flex: 1; }
@@ -160,3 +161,66 @@ label.lbl { font-size: 12px; letter-spacing: 2px; color: var(--muted); text-tran
 .launch-zone { position: absolute; top: 0; bottom: 0; background: rgba(61, 255, 110, 0.45); box-shadow: 0 0 16px rgba(61, 255, 110, 0.6) inset; }
 .launch-needle { position: absolute; top: -2px; bottom: -2px; width: 6px; margin-left: -3px; background: #fff; border-radius: 3px; box-shadow: 0 0 10px #fff; }
 .launch-needle.good { background: #3dff6e; box-shadow: 0 0 14px #3dff6e; }
+
+/* ---------- Menu over the showroom ---------- */
+.menu-screen { align-items: flex-start; padding-left: 7vw; background: linear-gradient(90deg, rgba(3, 4, 10, 0.75), rgba(3, 4, 10, 0.1) 55%, rgba(3, 4, 10, 0)); }
+.menu-screen .title, .menu-screen .subtitle { text-align: left; }
+.menu-screen .hint { text-align: left; }
+.menu-profile { display: flex; align-items: center; gap: 10px; margin: -4px 0 4px; }
+.menu-profile img { width: 44px; height: 44px; border-radius: 50%; background: rgba(255,255,255,0.06); }
+.menu-profile .lvl { font-size: 12px; color: var(--gold); font-weight: 800; letter-spacing: 1px; }
+
+/* ---------- Garage ---------- */
+#ui > .garage-screen { pointer-events: none; align-items: flex-start; justify-content: flex-start; padding: 2.5vh 0 0 2.5vw; background: linear-gradient(90deg, rgba(3, 4, 10, 0.6), rgba(3, 4, 10, 0) 45%); }
+.garage-screen .panel { pointer-events: auto; }
+.garage-panel { width: min(440px, 92vw); height: 95vh; display: flex; flex-direction: column; gap: 10px; padding: 18px; }
+.garage-title { margin: 0; font-size: 30px; font-style: italic; font-weight: 900; letter-spacing: 2px; }
+.garage-hint { position: absolute; right: 3vw; bottom: 3vh; color: var(--muted); font-size: 13px; letter-spacing: 1px; }
+.tabs { display: flex; gap: 6px; }
+.tabs .tab { flex: 1; }
+.tabs .tab.on { border-color: var(--accent); color: var(--accent); background: rgba(34, 230, 255, 0.1); }
+.garage-body { flex: 1; overflow-y: auto; padding-right: 4px; display: flex; flex-direction: column; gap: 8px; }
+.car-list { display: flex; flex-direction: column; gap: 4px; }
+.car-item { display: grid; grid-template-columns: 16px 92px 1fr 40px; gap: 8px; align-items: center; text-align: left; padding: 7px 10px; border-radius: 8px; border: 1px solid transparent; background: rgba(255,255,255,0.04); color: var(--text); cursor: pointer; font-size: 14px; }
+.car-item:hover { border-color: var(--line); }
+.car-item.sel { border-color: var(--accent); background: rgba(34, 230, 255, 0.1); }
+.car-item .maker { color: var(--muted); font-size: 12px; }
+.car-item .cname { font-weight: 800; }
+.car-item .dt { font-size: 10px; font-weight: 900; text-align: center; border-radius: 4px; padding: 2px 0; background: rgba(255, 47, 214, 0.25); }
+.car-item .dt.AWD { background: rgba(34, 230, 255, 0.25); }
+.car-info { padding: 4px 2px 8px; }
+.car-big { font-size: 22px; font-weight: 900; font-style: italic; }
+.specs { font-size: 12px; margin: 2px 0 8px; }
+.car-stats.wide { grid-template-columns: 1fr; gap: 5px; font-size: 13px; }
+.car-stats.wide .stat { grid-template-columns: 96px 1fr 30px; }
+.stat .val { text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
+.best-for { color: var(--gold); font-weight: 800; font-size: 13px; margin-top: 6px; }
+.paint-swatches.big .swatch-btn { width: 36px; height: 36px; }
+.paint-swatches.small .swatch-btn { width: 24px; height: 24px; }
+.color-in { width: 60px; height: 34px; border: none; background: none; flex: 0 0 auto !important; }
+.finishes { display: flex; flex-wrap: wrap; gap: 6px; }
+.small { font-size: 12px; }
+.driver-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.driver-card { display: grid; grid-template-columns: 48px 1fr; grid-template-rows: auto auto; column-gap: 8px; text-align: left; align-items: center; padding: 6px 8px; border-radius: 10px; border: 1px solid transparent; background: rgba(255,255,255,0.04); color: var(--text); cursor: pointer; }
+.driver-card.sel { border-color: var(--gold); background: rgba(255, 204, 51, 0.1); }
+.driver-card .thumb { grid-row: span 2; width: 48px; height: 48px; border-radius: 50%; background: rgba(255,255,255,0.05); }
+.driver-card .dname { font-weight: 800; font-size: 13px; }
+.driver-card .dtag { font-size: 10px; line-height: 1.2; }
+.quote { font-style: italic; color: var(--gold); padding: 6px 4px; }
+.creator { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--line); padding-top: 8px; }
+.creator .txt { padding: 8px 10px; font-size: 14px; }
+.creator .field .lbl { margin: 2px 0 4px; }
+
+/* ---------- Avatars in lobby / tags ---------- */
+.pav { width: 30px; height: 30px; border-radius: 50%; background: rgba(255,255,255,0.06); }
+.player-row { grid-template-columns: 30px 1.3fr 1fr 74px 64px; }
+.pname small { display: block; font-size: 11px; font-weight: 600; color: var(--muted); }
+.nametag img { width: 22px; height: 22px; border-radius: 50%; vertical-align: middle; margin-right: 5px; background: rgba(255,255,255,0.1); }
+.nametag .bubble { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: 6px; width: max-content; max-width: 260px; white-space: normal; text-align: center; animation: bubble 2.6s ease-out forwards; }
+.my-bubble { position: absolute; left: 50%; bottom: 300px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; background: #fff; color: #111; border-radius: 22px; padding: 6px 16px 6px 6px; font-weight: 800; box-shadow: 0 8px 30px rgba(0,0,0,0.4); animation: bubble 2.6s ease-out forwards; }
+.my-bubble img { width: 40px; height: 40px; border-radius: 50%; background: #e8ecff; }
+@keyframes bubble { 0% { opacity: 0; } 10% { opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0; } }
+.profile-card { display: flex; align-items: center; gap: 12px; padding: 8px 10px; margin-bottom: 4px; border-radius: 12px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08); }
+.pav.big { width: 56px; height: 56px; flex: 0 0 auto; }
+.profile-who { flex: 1; min-width: 0; }
+.profile-driver { font-weight: 800; letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

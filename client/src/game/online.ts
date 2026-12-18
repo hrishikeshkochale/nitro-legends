@@ -7,7 +7,6 @@ import { Net, roomInfo } from '../net/net';
 import { PaintFinish } from '../render/paint';
 import { LobbyScreen } from '../ui/lobby';
 import { buildResults, podiumLine, sortedRacers } from '../ui/results';
-import { loadProfile, saveProfile, StoredProfile } from './profile';
 import { NetRace } from './netRace';
 
 export class Online {
@@ -16,7 +15,6 @@ export class Online {
   private lobby: LobbyScreen | null = null;
   private resultsSeq = -1;
   private results: { root: HTMLElement; refresh(st: RoomView): void } | null = null;
-  private profile: StoredProfile = loadProfile();
   private leaving = false;
 
   constructor(readonly app: App) {
@@ -24,24 +22,28 @@ export class Online {
     this.net.onLeave = (code) => this.onDisconnect(code);
   }
 
-  async create(name: string): Promise<void> {
-    this.setName(name);
-    await this.net.create(this.profile);
+  async create(): Promise<void> {
+    await this.net.create(this.app.profile);
     this.afterJoin();
   }
 
-  async join(name: string, code: string): Promise<void> {
-    this.setName(name);
+  async join(code: string): Promise<void> {
     const info = await roomInfo(code);
     if (!info.exists) throw new Error(`Room ${code} not found`);
     if (info.clients >= info.max) throw new Error(`Room ${code} is full`);
-    await this.net.join(code, this.profile);
+    await this.net.join(code, this.app.profile);
     this.afterJoin();
   }
 
-  private setName(n: string): void {
-    this.profile.name = n;
-    saveProfile(this.profile);
+  /** The local profile changed (garage): push it to the room. */
+  profileChanged(): void {
+    const p = this.app.profile;
+    this.net.send(MSG.profile, { carId: p.carId, paint: p.paint, finish: p.finish, driver: p.driver, level: p.level });
+  }
+
+  private openGarage(): void {
+    this.lobby = null;
+    this.app.showGarage(() => { const st = this.net.state; if (st) this.showLobby(st); }, 'Back to lobby');
   }
 
   private afterJoin(): void {
@@ -55,11 +57,12 @@ export class Online {
       this.lobby = new LobbyScreen(() => this.net.id, {
         settings: (p: Partial<RoomSettings>) => this.net.send(MSG.settings, p),
         profile: (p) => {
-          if (p.carId) this.profile.carId = p.carId;
-          if (p.paint) this.profile.paint = p.paint;
-          saveProfile(this.profile);
-          this.net.send(MSG.profile, p);
+          const prof = this.app.profile;
+          if (p.carId) prof.carId = p.carId;
+          if (p.paint) prof.paint = p.paint;
+          this.app.setProfile(prof);
         },
+        garage: () => this.openGarage(),
         ready: (on) => this.net.send(MSG.ready, on),
         start: () => this.net.send(MSG.start),
         chat: (t) => this.net.send(MSG.chat, t),
@@ -67,6 +70,7 @@ export class Online {
         leave: () => void this.leave(),
       });
       this.app.setScreen('lobby', this.lobby.root);
+      this.app.setShowroomView('lobby');
     }
     this.lobby.render(st);
   }
@@ -78,6 +82,7 @@ export class Online {
     const spectating = !me || me.spectator;
     if (st.phase === 'lobby' || spectating) {
       if (this.race) this.endRace();
+      if (this.app.screen === 'garage') return; // stay in the garage; the lobby re-renders on return
       this.showLobby(st);
       return;
     }
@@ -109,9 +114,12 @@ export class Online {
     });
     this.app.setScreen('results', this.results.root);
     const mode = st.settings.mode;
-    this.race?.session.showPodium(sortedRacers(st).filter((p) => !p.dnf).slice(0, 3).map((p) => ({
-      place: p.pos, name: p.name, carId: p.carId, paint: p.paint, finish: p.finish, line: podiumLine(mode, p),
-    })));
+    const top = sortedRacers(st).filter((p) => !p.dnf).slice(0, 3);
+    const me = st.players.get(this.net.id);
+    const loser = me && !me.spectator && !top.some((p) => p.id === me.id) ? me.driver : null;
+    this.race?.session.showPodium(top.map((p) => ({
+      place: p.pos, name: p.name, carId: p.carId, paint: p.paint, finish: p.finish, line: podiumLine(mode, p), driver: p.driver,
+    })), loser);
   }
 
   private endRace(): void {

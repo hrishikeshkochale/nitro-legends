@@ -2,10 +2,12 @@
 import { DEFAULT_CAR_ID, getCar } from '../../../shared/cars';
 import { sanitizeCar, sanitizeColor, sanitizeFinish, sanitizeName } from '../../../shared/lobby';
 import { Profile } from '../net/net';
+import { CustomDriver, DRIVERS, encodeDriver, normalizeDriverString, sanitizeCustom } from '../../../shared/drivers';
+import { PROGRESSION } from '../../../shared/config';
 
 const KEY = 'nitro.profile.v1';
 
-export interface StoredProfile extends Profile { xp: number }
+export interface StoredProfile extends Profile { xp: number; custom: CustomDriver }
 
 function safeStorage(): Storage | null {
   try { return window.localStorage; } catch { return null; }
@@ -20,7 +22,8 @@ export function loadProfile(): StoredProfile {
     carId,
     paint: sanitizeColor(raw.paint, getCar(carId).shape.defaultPaint),
     finish: sanitizeFinish(raw.finish),
-    driver: typeof raw.driver === 'string' ? raw.driver : '',
+    driver: typeof raw.driver === 'string' ? normalizeDriverString(raw.driver) : encodeDriver({ presetId: DRIVERS[0].id }),
+    custom: sanitizeCustom(raw.custom ?? { name: 'Rookie', catchphrase: "Let's race!", look: {} }),
     level: typeof raw.level === 'number' ? raw.level : 1,
     xp: typeof raw.xp === 'number' ? raw.xp : 0,
   };
@@ -28,4 +31,12 @@ export function loadProfile(): StoredProfile {
 
 export function saveProfile(p: StoredProfile): void {
   try { safeStorage()?.setItem(KEY, JSON.stringify(p)); } catch { /* storage unavailable */ }
+}
+
+/** Level from XP (also stored for the lobby). */
+export function levelFor(xp: number): number { return 1 + Math.floor(Math.max(0, xp) / PROGRESSION.levelXp); }
+
+/** Paint finishes unlocked at a level. */
+export function finishUnlocked(finish: string, level: number): boolean {
+  return level >= (PROGRESSION.unlocks[finish] ?? 0);
 }

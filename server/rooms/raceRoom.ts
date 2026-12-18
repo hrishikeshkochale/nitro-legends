@@ -7,6 +7,7 @@ import {
 } from '../../shared/lobby';
 import { MSG, makeRoomCode, unpackSnap } from '../../shared/sim/protocol';
 import { serverNow } from '../clock';
+import { normalizeDriverString } from '../../shared/drivers';
 import { ChatState, PlayerState, RoomState } from './schema';
 import { RaceRunner } from './raceRunner';
 
@@ -141,7 +142,7 @@ export class RaceRoom extends Room<RoomState> {
     if (m.carId !== undefined) p.carId = sanitizeCar(m.carId);
     if (m.paint !== undefined) p.paint = sanitizeColor(m.paint, p.paint);
     if (m.finish !== undefined) p.finish = sanitizeFinish(m.finish);
-    if (typeof m.driver === 'string') p.driver = m.driver.slice(0, 400);
+    if (m.driver !== undefined) p.driver = normalizeDriverString(m.driver);
     if (typeof m.level === 'number' && Number.isFinite(m.level)) p.level = Math.max(1, Math.min(999, Math.round(m.level)));
   }
 

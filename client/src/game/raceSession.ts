@@ -102,10 +102,10 @@ export class RaceSession {
   }
 
   /** Switch the view to the results podium (race keeps simulating hidden). */
-  showPodium(entries: PodiumEntry[]): void {
+  showPodium(entries: PodiumEntry[], loserDriver: string | null = null): void {
     if (this.podium) return;
     const g = this.scene.track.gridSlot(0);
-    this.podium = new Podium(this.gfx.scene, this.scene.env.envMap, new THREE.Vector3(g.p.x, g.p.y, g.p.z), entries);
+    this.podium = new Podium(this.gfx.scene, this.scene.env.envMap, new THREE.Vector3(g.p.x, g.p.y, g.p.z), entries, loserDriver);
     this.scene.group.visible = false;
     this.local.model.root.visible = false;
     for (const o of this.others) o.model.root.visible = false;

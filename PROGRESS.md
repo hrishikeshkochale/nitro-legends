@@ -32,10 +32,10 @@
 - [x] Results podium screen
 
 ### 5. Full car roster, driver roster, custom driver creator, garage
-- [ ] 11 cars with normalized stats + distinct procedural models
-- [ ] 8 drivers with avatars, catchphrases, animations
-- [ ] Custom driver creator (localStorage, lobby sync)
-- [ ] Garage: turntable, orbit camera, paint picker, finishes
+- [x] 11 cars with normalized stats + distinct procedural models, each with a niche it wins
+- [x] 8 drivers with avatars, catchphrases, animations (lobby, name tags, podium)
+- [x] Custom driver creator (localStorage, lobby sync)
+- [x] Garage: turntable, orbit camera, paint picker, finishes (from menu and lobby)
 
 ### 6. All tracks, graphics polish, quality presets
 - [ ] Night City, Coastal Highway, Mountain Pass, Drag Strip
@@ -81,11 +81,21 @@
 - Per-mode run stats (top speed, drag stats, drift chain/combo) are reported by each client at the end of its run and validated/sanitised by the server; times, positions and scores remain server-authoritative.
 - Results show a 3D podium (top 3 cars on steps, labels, confetti, orbiting camera) built at the start grid while the track is hidden, beside the standings table.
 
+- Drivers travel as one short string: `p:<presetId>` or `c:<json>` (custom name, catchphrase, look). The server re-sanitises it (`normalizeDriverString`), so any client can render any driver without extra messages.
+- Avatars are built from primitives (no assets); lobby / name-tag thumbnails come from a separate 128 px WebGL renderer, rendered once per look and cached as data URLs.
+- Catchphrase bubbles fire at GO, on overtakes (5 s cooldown) and at the finish. The line is picked from a hash of race number, player and event, so every client shows the same line without network traffic. DJ Redline's air horn (and Coach Thunder's whistle) play on their overtakes.
+- Paint finishes unlock by level (gloss and matte from level 1, pearlescent 3, chrome 5, chameleon 8); XP is earned from M7 progression.
+- Menu, garage and lobby share one showroom scene (turntable, studio lights, avatar); the garage Driver tab swings the camera to the avatar.
+- The podium shows each top-3 driver's avatar in front of their step (P1 victory dance, P2/P3 cheer); if the local player is off the podium their avatar stands beside it in a defeat pose.
+
 ## Known issues
 - The e2e autopilot does not drift yet, so the e2e drift race ends 0-0 (drift-capable bots come in M7).
+- `shared/sim/vehicle.ts` is ~450 lines (over the ~400 guideline); to be split when it is next touched.
+- With two SwiftShader pages the headless sim runs below real time, so the second drag finisher can DNF in e2e; the podium assertion reads the actual standings.
 - Headless SwiftShader runs at 10-20 fps, which makes the measured ping/transit there 300-600 ms; real browsers are not affected.
 
 ## Verification log
+- 2026-12-18 M5: typecheck ✅, test ✅ (76 tests incl. driver roster, driver wire format round-trip and hostile-input sanitising, deterministic catchphrases; 11 cars each win their niche), build ✅, dev ✅, e2e ✅ (5 specs, 0 console errors; garage car/paint/driver tabs, finish locks, profile persists across reload, custom driver creator, lobby avatars + garage from lobby with live paint sync, catchphrase bubble in race, avatar name tags, podium avatars; screenshots m5-menu-showroom, m5-garage-car, m5-garage-paint, m5-garage-driver, m5-garage-creator, m5-lobby-avatars, m5-race-bubble, m5-podium-avatars). Perf sample: 28 frames/10 s SwiftShader, 74 draw calls.
 - 2026-12-18 M4: typecheck ✅, test ✅ (69 tests incl. drag rules: perfect run ET 8.06 s / trap 344 km/h, sloppy run 1.4 s slower; lobby validation), build ✅, dev ✅, e2e ✅ (4 specs, 0 console errors; two clients race Drag to the results podium, back to lobby, Drift (1 min) to results, rematch; screenshots m4-lobby-drag, m4-drag-launch-control, m4-drag-run, m4-results-drag, m4-results-drag-guest, m4-drift-hud, m4-results-drift). Perf sample: 29 frames/10 s SwiftShader, 74 draw calls.
 - 2026-12-18 M3: typecheck ✅, test ✅ (65 tests incl. race tracker + interpolation: 150 ms latency, 25 ms jitter, 2 % loss → max per-frame jump 1.5 m at 85 m/s, max jerk 0.06 m, max error 0.34 m), build ✅ (production server serves client on one port), dev ✅, e2e ✅ (3 specs, 0 console errors; two contexts create/join by code, chat, ready, start, both see a moving remote car, identical positions; screenshots m3-lobby-host, m3-join-by-link, m3-lobby-guest-ready, m3-countdown, m3-race-host, m3-race-guest). Perf sample: 29 frames/10 s SwiftShader, 74 draw calls.
 - 2026-12-18 M2: typecheck ✅, test ✅ (53 tests incl. feel checks: all bot laps clean, every car ≥98% top speed, drag order follows rating, drift held 4.3 s at 25-50°, RWD ≈2.5× AWD drift time, nitro +40% acceleration, drift/slipstream refill), build ✅, dev ✅, e2e ✅ (2 specs, 0 console errors; screenshots m2-drift-smoke, m2-nitro-boost, m2-autopilot-medium). Perf sample: 30 frames/10 s in SwiftShader, 74 draw calls.

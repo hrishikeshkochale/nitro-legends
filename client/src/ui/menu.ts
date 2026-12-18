@@ -6,12 +6,24 @@ export interface MenuActions {
   create(name: string): Promise<void>;
   join(name: string, code: string): Promise<void>;
   testDrive(): void;
+  garage(name: string): void;
 }
 
-export function buildMenu(initialName: string, initialCode: string, actions: MenuActions, error = ''): HTMLElement {
+export interface MenuProfile { avatar: string; driverName: string; level: number }
+
+export function buildMenu(initialName: string, initialCode: string, actions: MenuActions, prof: MenuProfile, error = ''): HTMLElement {
   const s = el('div', 'screen menu-screen');
   s.append(el('h1', 'title', 'NITRO LEGENDS'), el('div', 'subtitle', 'ONLINE HYPERCAR RACING'));
   const col = el('div', 'menu-col panel');
+  const card = el('div', 'profile-card');
+  const img = el('img', 'pav big');
+  img.src = prof.avatar;
+  img.alt = prof.driverName;
+  const who = el('div', 'profile-who');
+  who.append(el('div', 'profile-driver', prof.driverName), el('div', 'muted', `Level ${prof.level}`));
+  const garage = button('Garage', () => actions.garage(name.value.trim()), 'btn small');
+  garage.id = 'garage-btn';
+  card.append(img, who, garage);
   const nameLbl = el('label', 'lbl', 'Driver name');
   const name = el('input', 'txt');
   name.id = 'name-input';
@@ -51,7 +63,7 @@ export function buildMenu(initialName: string, initialCode: string, actions: Men
   joinRow.append(code, join);
   const test = button('Test Drive (solo)', () => actions.testDrive(), 'btn ghost');
   test.id = 'test-drive-btn';
-  col.append(nameLbl, name, create, el('label', 'lbl', 'Join with a code'), joinRow, test, err);
+  col.append(card, nameLbl, name, create, el('label', 'lbl', 'Join with a code'), joinRow, test, err);
   s.append(col);
   s.append(el('div', 'hint', 'W/A/S/D or arrows to drive · Space handbrake · Shift nitro · C camera · R reset · B look back'));
   setTimeout(() => (initialName ? (initialCode ? join : create) : name).focus(), 0);

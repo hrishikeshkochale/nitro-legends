@@ -41,7 +41,7 @@ export function bodyProfile(s: CarShape): BodyProfile {
   const uc = 0.47 + s.cabinPos * 0.1;
   const u0 = uc - s.cabinLength / 2, u1 = uc + s.cabinLength / 2;
   const nd = s.noseDrop;
-  const tailH = { kamm: 0.74, fastback: 0.62, flat: 0.7, fin: 0.66 }[s.tail];
+  const tailH = { kamm: 0.62, fastback: 0.54, flat: 0.6, fin: 0.58 }[s.tail];
   const top = keys([
     [0, base + tailH - 0.04], [0.04, base + tailH], [Math.max(0.12, u0 - 0.12), base + tailH + 0.02],
     [u0, base + 0.66], [u1, base + 0.6], [uFrontAxle - 0.02, base + 0.56 - 0.1 * nd],
@@ -82,10 +82,10 @@ export function bodyGeometry(s: CarShape, P: BodyProfile): THREE.BufferGeometry 
     for (let k = 0; k < NR; k++) {
       const phi = (k / NR) * Math.PI * 2;
       const c = Math.cos(phi), sn = Math.sin(phi);
-      const e = 2 / 3.4;
+      const e = 2 / 4.6; // superellipse: flat flanks, crisp shoulders
       let x = hw * Math.sign(c) * Math.pow(Math.abs(c), e);
       const y = cy + hh * Math.sign(sn) * Math.pow(Math.abs(sn), e);
-      if (y > cy) x *= 1 - 0.16 * Math.pow((y - cy) / hh, 2);
+      if (y > cy) x *= 1 - 0.2 * Math.pow((y - cy) / hh, 2); // tumblehome
       if (y < arch && Math.abs(x) > inner) x = Math.sign(x) * inner;
       pos.push(x, y, z);
       uvs.push(k / NR, u);

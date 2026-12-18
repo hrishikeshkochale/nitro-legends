@@ -43,7 +43,7 @@ export class CarModel {
     const P = bodyProfile(s);
     this.profile = P;
     this.paint = makePaint(color, finish, envMap);
-    const glass = new THREE.MeshPhysicalMaterial({ color: '#0b1220', metalness: 0.3, roughness: 0.04, clearcoat: 1, clearcoatRoughness: 0.02, envMap, envMapIntensity: 1.6 });
+    const glass = new THREE.MeshPhysicalMaterial({ color: '#04070d', metalness: 0.1, roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.03, envMap, envMapIntensity: 0.7 });
     const dark = new THREE.MeshStandardMaterial({ color: '#0d0e11', roughness: 0.55, metalness: 0.2, envMap });
     const carbon = new THREE.MeshPhysicalMaterial({ color: s.accent, roughness: 0.35, metalness: 0.4, clearcoat: 0.8, envMap });
     const chrome = new THREE.MeshStandardMaterial({ color: '#e8e8ea', metalness: 1, roughness: 0.12, envMap, envMapIntensity: 1.4 });
@@ -69,6 +69,13 @@ export class CarModel {
     darkParts.push(box(s.width * 0.7, 0.16, 0.08, 0, base + 0.12, L - 0.05));
     darkParts.push(box(s.width * 0.8, 0.12, 0.45, 0, base + 0.08, -L + 0.2));
     for (let i = -3; i <= 3; i++) darkParts.push(box(0.02, 0.14, 0.45, i * 0.2, base + 0.12, -L + 0.22));
+    // side sills between the wheels (visually lowers the body)
+    {
+      const [zf, zr] = P.wheelZ;
+      const R = VEHICLE.wheelRadius;
+      const len = zf - zr - 2 * (R + 0.12);
+      for (const sx of [-1, 1]) darkParts.push(box(0.05, 0.13, len, sx * (P.halfWidth(0.5) - 0.005), base + 0.08, (zf + zr) / 2));
+    }
     // side intakes
     const uI = P.cabin.u0 - 0.02;
     for (const sx of [-1, 1]) {

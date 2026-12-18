@@ -1,17 +1,17 @@
 // Multiplayer race glue: server countdown, snapshot send/receive, remote cars, HUD from room state.
 import * as THREE from 'three';
-import { MODES, NET, NITRO, UI } from '../../../shared/config';
+import { MODES, NET, NITRO } from '../../../shared/config';
 import { PlayerView, RoomView } from '../../../shared/lobby';
 import { MSG, packSnap, SNAP_FLAGS, unpackSnap } from '../../../shared/sim/protocol';
 import { inSlipstream, isNearMiss, CarKinematics } from '../../../shared/sim/slipstream';
 import { toKmh } from '../../../shared/math';
 import { Net, SnapsMsg } from '../net/net';
 import { fmtTime } from '../ui/hud';
-import { el } from '../ui/dom';
 import { RaceSession } from './raceSession';
 import { RemoteCars } from './remoteCars';
 import { ModeRules } from './modeRules';
 import { RoomSettings } from '../../../shared/lobby';
+import { DriverTags } from './driverTags';
 
 export class NetRace {
   readonly remotes: RemoteCars;
@@ -25,8 +25,7 @@ export class NetRace {
   private nearMissCd = 0;
   private loadedSent = false;
   private framesRendered = 0;
-  private tags = new Map<string, HTMLElement>();
-  private tagLayer: HTMLElement;
+  readonly tags: DriverTags;
 
   constructor(readonly net: Net, readonly session: RaceSession, state: RoomView) {
     this.raceSeq = state.raceSeq;
@@ -37,8 +36,7 @@ export class NetRace {
     this.lastResets = session.vehicle.resets;
     session.controlsEnabled = false;
     session.frozen = true;
-    this.tagLayer = el('div', 'nametags');
-    session.hud.root.append(this.tagLayer);
+    this.tags = new DriverTags(session.hud.root, net.id, state.raceSeq);
     net.onSnaps = (m, arrival) => this.onSnaps(m, arrival);
     net.onRaceEvent = (e) => this.onRaceEvent(e);
     net.onDriftEvent = (e) => this.onDriftEvent(e);
@@ -57,7 +55,7 @@ export class NetRace {
       seen.add(id);
       this.remotes.ensure(p);
     });
-    for (const id of [...this.remotes.cars.keys()]) if (!seen.has(id)) { this.remotes.remove(id); this.tags.get(id)?.remove(); this.tags.delete(id); }
+    for (const id of [...this.remotes.cars.keys()]) if (!seen.has(id)) { this.remotes.remove(id); this.tags.remove(id); }
   }
 
   private onSnaps(m: SnapsMsg, arrival: number): void {
@@ -88,8 +86,12 @@ export class NetRace {
         this.rules.onFinish();
         const pos = st?.players.get(this.net.id)?.pos ?? 0;
         hud.popup(`FINISHED  P${pos}`, 'green');
+        if (st) this.tags.say(st, this.net.id, 'finish', this.net.clock.now());
         if (st?.settings.mode !== 'drag') this.session.enableAutopilot(true);
-      } else hud.popup(`${this.name(String(e.id))} finished`, '');
+      } else {
+        hud.popup(`${this.name(String(e.id))} finished`, '');
+        if (st) this.tags.say(st, String(e.id), 'finish', this.net.clock.now());
+      }
     }
   }
 
@@ -151,7 +153,8 @@ export class NetRace {
     }
     this.remotes.update(now, dt);
     this.updateHud(st, now, dt);
-    this.updateTags(st);
+    this.tags.watch(st, now, st.raceStart > 0 && now >= st.raceStart && st.phase !== 'results');
+    this.tags.update(st, this.remotes, this.session.gfx.camera, now);
   }
 
   private sendSnap(now: number): void {
@@ -200,28 +203,6 @@ export class NetRace {
     s.hud.drawMap(s.minimapDots());
   }
 
-  private updateTags(st: RoomView): void {
-    const cam = this.session.gfx.camera;
-    const w = innerWidth, h = innerHeight;
-    const p = new THREE.Vector3();
-    const now = this.net.clock.now();
-    for (const rc of this.remotes.cars.values()) {
-      let tag = this.tags.get(rc.id);
-      if (!tag) { tag = el('div', 'nametag'); this.tagLayer.append(tag); this.tags.set(rc.id, tag); }
-      const pl = st.players.get(rc.id);
-      p.copy(rc.entity.position); p.y += 1.6;
-      const d = p.distanceTo(cam.position);
-      p.project(cam);
-      const show = rc.visible && p.z < 1 && d < UI.nameTagMaxDist && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1;
-      tag.style.display = show ? '' : 'none';
-      if (!show) continue;
-      tag.style.transform = `translate(${((p.x + 1) / 2) * w}px, ${((1 - p.y) / 2) * h}px) translate(-50%, -100%) scale(${Math.max(0.55, Math.min(1, 40 / d))})`;
-      const emote = pl && pl.emote && now - pl.emoteAt < UI.emoteDurationMs ? ` ${pl.emote}` : '';
-      const txt = `${pl?.pos ? `P${pl.pos} ` : ''}${pl?.name ?? rc.name}${emote}`;
-      if (tag.textContent !== txt) tag.textContent = txt;
-    }
-  }
-
   debugInfo(): Record<string, unknown> {
     const st = this.state;
     const remotes = [...this.remotes.cars.values()].map((rc) => ({ id: rc.id, visible: rc.visible, x: rc.entity.position.x, z: rc.entity.position.z, speedKmh: toKmh(rc.entity.vis.speed), buffered: rc.track.buf.snaps.length, delay: Math.round(rc.track.buf.delay) }));
@@ -235,6 +216,6 @@ export class NetRace {
     this.net.onRaceEvent = null;
     this.net.onDriftEvent = null;
     this.remotes.dispose();
-    this.tagLayer.remove();
+    this.tags.dispose();
   }
 }

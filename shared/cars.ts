@@ -53,7 +53,7 @@ export const CARS: CarDef[] = [
     id: 'agera_r', name: 'Agera R', maker: 'Koenigsegg',
     real: { hp: 1140, kg: 1435, topKmh: 440, drivetrain: 'RWD', engine: 'V8TT' },
     stats: { topSpeed: 8.6, acceleration: 7.4, handling: 6.2, drift: 7.6, nitro: 6.0 },
-    bestFor: 'Drag — half mile',
+    bestFor: 'Drift — Coastal Highway (high-speed sweepers)',
     shape: { length: 4.29, width: 2.05, height: 1.12, noseDrop: 0.7, cabinPos: 0.05, cabinLength: 0.38, tail: 'kamm', spoiler: 'wing', intakes: 'side', defaultPaint: '#f2f2f2', accent: '#111111' },
   },
   {
@@ -67,7 +67,7 @@ export const CARS: CarDef[] = [
     id: 'chiron', name: 'Chiron', maker: 'Bugatti',
     real: { hp: 1500, kg: 1995, topKmh: 420, drivetrain: 'AWD', engine: 'W16' },
     stats: { topSpeed: 8.0, acceleration: 8.5, handling: 5.4, drift: 3.4, nitro: 8.0 },
-    bestFor: 'Drag — quarter mile',
+    bestFor: 'Drag — quarter mile (AWD launch)',
     shape: { length: 4.54, width: 2.04, height: 1.21, noseDrop: 0.45, cabinPos: 0.0, cabinLength: 0.42, tail: 'kamm', spoiler: 'active', intakes: 'side', defaultPaint: '#123a7a', accent: '#0b0b10' },
   },
   {
@@ -88,7 +88,7 @@ export const CARS: CarDef[] = [
     id: 'aventador_svj', name: 'Aventador SVJ', maker: 'Lamborghini',
     real: { hp: 770, kg: 1525, topKmh: 350, drivetrain: 'AWD', engine: 'V12' },
     stats: { topSpeed: 4.0, acceleration: 5.4, handling: 8.4, drift: 4.6, nitro: 6.2 },
-    bestFor: 'Circuit — Mountain Pass (aero grip)',
+    bestFor: 'Circuit — Mountain Pass (AWD grip with slide control)',
     shape: { length: 4.94, width: 2.1, height: 1.14, noseDrop: 0.85, cabinPos: 0.1, cabinLength: 0.38, tail: 'flat', spoiler: 'wing', intakes: 'both', defaultPaint: '#7ed321', accent: '#0d0d0d' },
   },
   {
@@ -102,7 +102,7 @@ export const CARS: CarDef[] = [
     id: 'laferrari', name: 'LaFerrari', maker: 'Ferrari',
     real: { hp: 963, kg: 1255, topKmh: 350, drivetrain: 'RWD', engine: 'V12H' },
     stats: { topSpeed: 4.6, acceleration: 7.8, handling: 8.0, drift: 7.0, nitro: 5.8 },
-    bestFor: 'Sprint — Mountain Pass',
+    bestFor: 'Sprint — Mountain Pass (balanced all-rounder)',
     shape: { length: 4.7, width: 1.99, height: 1.12, noseDrop: 0.65, cabinPos: 0.05, cabinLength: 0.38, tail: 'fastback', spoiler: 'active', intakes: 'side', defaultPaint: '#d0021b', accent: '#141414' },
   },
   {
@@ -188,14 +188,14 @@ export function carPhysics(car: CarDef): CarPhysics {
 
 /** Composite niche scores used for balance verification (see tests/cars.test.ts). */
 export const NICHES: Record<string, (s: CarStats, c: CarDef) => number> = {
-  'Drag — half mile': (s) => s.acceleration * 0.45 + s.topSpeed * 0.5 + s.nitro * 0.1,
+  'Drift — Coastal Highway (high-speed sweepers)': (s) => s.topSpeed * 0.4 + s.drift * 0.6,
   'Sprint — Coastal Highway': (s) => s.topSpeed * 0.7 + s.acceleration * 0.3 + s.handling * 0.1,
-  'Drag — quarter mile': (s, c) => s.acceleration * 0.55 + s.nitro * 0.4 + (c.real.drivetrain === 'AWD' ? 1.2 : 0),
+  'Drag — quarter mile (AWD launch)': (s, c) => s.acceleration * 0.6 + s.topSpeed * 0.2 + s.nitro * 0.2 + (c.real.drivetrain === 'AWD' ? 1.5 : 0),
   'Circuit — long races (largest nitro tank)': (s) => s.nitro * 1 + s.topSpeed * 0.2,
   'Drift — Mountain Pass': (s) => s.drift * 0.7 + s.handling * 0.3,
-  'Circuit — Mountain Pass (aero grip)': (s, c) => s.handling * 0.6 + s.nitro * 0.2 + (c.real.drivetrain === 'AWD' ? 1.5 : 0) - s.topSpeed * 0.05,
+  'Circuit — Mountain Pass (AWD grip with slide control)': (s, c) => s.handling * 0.5 + s.drift * 0.3 + s.topSpeed * 0.2 + (c.real.drivetrain === 'AWD' ? 1.5 : 0),
   'Sprint — Night City (hybrid boost out of corners)': (s, c) => s.nitro * 0.5 + s.handling * 0.3 + s.acceleration * 0.2 + (c.real.drivetrain === 'AWD' ? 0.8 : 0),
-  'Sprint — Mountain Pass': (s) => s.acceleration * 0.4 + s.handling * 0.3 + s.drift * 0.3,
+  'Sprint — Mountain Pass (balanced all-rounder)': (s) => Math.min(s.acceleration, s.handling, s.drift) + s.nitro * 0.1,
   'Circuit — Night City': (s, c) => s.handling * 0.5 + s.acceleration * 0.3 + s.nitro * 0.2 + (c.real.drivetrain === 'AWD' ? 0.5 : 0),
   'Circuit — Coastal Highway (cornering king)': (s) => s.handling * 0.6 + s.acceleration * 0.4,
   'Drift — Night City (longest slides)': (s) => s.drift * 0.8 + s.nitro * 0.2,

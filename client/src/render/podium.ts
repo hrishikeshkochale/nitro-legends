@@ -5,8 +5,13 @@ import { CarModel } from './carModel';
 import { PaintFinish } from './paint';
 import { labelTexture } from './textures';
 import { GROUND_Y } from './carBody';
+import { Avatar, AvatarAnim } from './avatar';
+import { parseDriver } from '../../../shared/drivers';
 
-export interface PodiumEntry { place: number; name: string; carId: string; paint: string; finish: string; line: string }
+export interface PodiumEntry { place: number; name: string; carId: string; paint: string; finish: string; line: string; driver: string }
+
+/** Where the avatars stand: beside their car on the step; a local loser stands on the stage floor. */
+const AVATAR_OFF = { x: 1.35, z: 3.6, loser: [7.6, 4.2] as const, scale: 1.2 };
 
 const STEP = [
   { x: 0, h: 1.3, color: '#ffcc33' },
@@ -19,6 +24,7 @@ export class Podium {
   readonly group = new THREE.Group();
   readonly focus = new THREE.Vector3();
   private models: CarModel[] = [];
+  private avatars: Avatar[] = [];
   private disposables: { dispose(): void }[] = [];
   private confetti: THREE.InstancedMesh;
   private conf: { p: THREE.Vector3; v: number; r: THREE.Euler; w: number }[] = [];
@@ -27,7 +33,7 @@ export class Podium {
   private readonly q = new THREE.Quaternion();
   private readonly look = new THREE.Vector3();
 
-  constructor(readonly scene: THREE.Scene, envMap: THREE.Texture | null, at: THREE.Vector3, entries: PodiumEntry[]) {
+  constructor(readonly scene: THREE.Scene, envMap: THREE.Texture | null, at: THREE.Vector3, entries: PodiumEntry[], loserDriver: string | null = null) {
     this.group.position.copy(at);
     this.focus.copy(at).add(new THREE.Vector3(0, 2.1, 0));
     const own = <T extends { dispose(): void }>(x: T): T => { this.disposables.push(x); return x; };
@@ -65,7 +71,9 @@ export class Podium {
       spr.scale.set(5.2, 0.81, 1);
       spr.position.set(s.x, 0.5 + s.h + 2.6, 0);
       this.group.add(spr);
+      this.addAvatar(e.driver, e.place === 1 ? 'victory' : 'cheer', s.x + AVATAR_OFF.x, 0.5, AVATAR_OFF.z);
     }
+    if (loserDriver !== null) this.addAvatar(loserDriver, 'defeat', AVATAR_OFF.loser[0], 0.5, AVATAR_OFF.loser[1]);
     const key = new THREE.SpotLight('#ffffff', 900, 40, 0.75, 0.5, 1.5);
     key.position.set(2, 14, 12);
     key.target.position.set(0, 1.5, 0);
@@ -89,14 +97,26 @@ export class Podium {
     scene.add(this.group);
   }
 
+  private addAvatar(driver: string, anim: AvatarAnim, x: number, y: number, z: number): void {
+    const av = new Avatar(parseDriver(driver).look);
+    av.anim = anim;
+    av.root.position.set(x, y, z);
+    av.root.scale.multiplyScalar(AVATAR_OFF.scale);
+    av.root.rotation.y = -x * 0.04;
+    av.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = true; });
+    this.avatars.push(av);
+    this.group.add(av.root);
+  }
+
   update(dt: number, cam: THREE.PerspectiveCamera): void {
     this.t += dt;
-    const a = Math.sin(this.t * 0.18) * 0.4;
-    const r = 13.5;
+    for (const a of this.avatars) a.update(dt);
+    const a = Math.sin(this.t * 0.18) * 0.3;
+    const r = 17;
     const c = this.group.position;
-    cam.position.set(c.x + Math.sin(a) * r, c.y + 3.9, c.z + Math.cos(a) * r);
+    cam.position.set(c.x + Math.sin(a) * r, c.y + 4.8, c.z + Math.cos(a) * r);
     // aim left of the podium so it sits in the right part of the screen, beside the results panel
-    this.look.set(-Math.cos(a), 0, Math.sin(a)).multiplyScalar(4.6).add(this.focus);
+    this.look.set(-Math.cos(a), 0, Math.sin(a)).multiplyScalar(6.6).add(this.focus);
     cam.lookAt(this.look);
     for (let i = 0; i < this.conf.length; i++) {
       const k = this.conf[i];
@@ -114,6 +134,7 @@ export class Podium {
   dispose(): void {
     this.scene.remove(this.group);
     for (const m of this.models) m.dispose();
+    for (const a of this.avatars) a.dispose();
     for (const d of this.disposables) d.dispose();
     this.confetti.dispose();
   }

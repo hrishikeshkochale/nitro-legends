@@ -3,8 +3,13 @@ import { Gfx } from './render/gfx';
 import { Input } from './input/input';
 import { RaceSession, SessionConfig } from './game/raceSession';
 import { Online } from './game/online';
-import { loadProfile } from './game/profile';
+import { loadProfile, saveProfile, StoredProfile, levelFor } from './game/profile';
 import { buildMenu } from './ui/menu';
+import { GarageScreen } from './ui/garage';
+import { Showroom, ShowroomView } from './render/showroom';
+import { avatarThumb } from './render/avatarThumbs';
+import { parseDriver } from '../../shared/drivers';
+import { PaintFinish } from './render/paint';
 import { QualityName } from '../../shared/config';
 import { DEFAULT_CAR_ID, getCar } from '../../shared/cars';
 import { toKmh } from '../../shared/math';
@@ -15,6 +20,8 @@ export class App {
   readonly gfx: Gfx;
   readonly input = new Input();
   readonly ui: HTMLElement;
+  readonly showroom: Showroom;
+  profile: StoredProfile = loadProfile();
   session: RaceSession | null = null;
   online: Online | null = null;
   screen = 'boot';
@@ -30,6 +37,8 @@ export class App {
     this.ui = ui;
     const q = (this.params.get('quality') as QualityName) || 'medium';
     this.gfx = new Gfx(canvas, q);
+    this.showroom = new Showroom(this.gfx);
+    this.refreshShowroom();
     (window as unknown as { __nitro: App }).__nitro = this;
     requestAnimationFrame((t) => this.frame(t));
   }
@@ -44,13 +53,45 @@ export class App {
 
   showMenu(error = ''): void {
     this.endSession();
+    this.showroom.setView('menu');
     const code = (this.params.get('join') ?? '').toUpperCase();
-    const s = buildMenu(loadProfile().name, code, {
-      create: async (name) => { const o = new Online(this); this.online = o; try { await o.create(name); } catch (e) { this.online = null; throw e; } },
-      join: async (name, c) => { const o = new Online(this); this.online = o; try { await o.join(name, c); } catch (e) { this.online = null; throw e; } },
+    const info = parseDriver(this.profile.driver);
+    const s = buildMenu(this.profile.name, code, {
+      create: async (name) => { this.setName(name); const o = new Online(this); this.online = o; try { await o.create(); } catch (e) { this.online = null; throw e; } },
+      join: async (name, c) => { this.setName(name); const o = new Online(this); this.online = o; try { await o.join(c); } catch (e) { this.online = null; throw e; } },
       testDrive: () => this.startTestDrive(),
-    }, error);
+      garage: (name) => { if (name) this.setName(name); this.showGarage(() => this.showMenu(), 'Back to menu'); },
+    }, { avatar: avatarThumb(info.look), driverName: info.name, level: levelFor(this.profile.xp) }, error);
     this.setScreen('menu', s);
+  }
+
+  private setName(name: string): void {
+    this.profile.name = name;
+    saveProfile(this.profile);
+  }
+
+  /** Persist profile edits and reflect them in the showroom (and the lobby when online). */
+  setProfile(p: StoredProfile): void {
+    this.profile = p;
+    p.level = levelFor(p.xp);
+    saveProfile(p);
+    this.refreshShowroom();
+    this.online?.profileChanged();
+  }
+
+  refreshShowroom(): void {
+    const p = this.profile;
+    this.showroom.setCar(p.carId, p.paint, p.finish as PaintFinish);
+    this.showroom.setDriver(parseDriver(p.driver).look);
+  }
+
+  setShowroomView(v: ShowroomView): void { this.showroom.setView(v); }
+
+  showGarage(back: () => void, doneLabel = 'Done'): void {
+    this.endSession();
+    this.showroom.setView('garage');
+    const g = new GarageScreen(this.profile, (p) => this.setProfile(p), () => { this.showroom.focusAvatar = false; back(); }, doneLabel, (t) => { this.showroom.focusAvatar = t === 'driver'; });
+    this.setScreen('garage', g.root);
   }
 
   /** Called by the online controller when the player leaves or is disconnected. */
@@ -63,7 +104,9 @@ export class App {
   startTestDrive(): void {
     this.startSession({
       trackId: this.params.get('track') ?? 'proving_grounds', mode: 'circuit', laps: 3,
-      carId: this.params.get('car') ?? DEFAULT_CAR_ID, paint: getCar(DEFAULT_CAR_ID).shape.defaultPaint, finish: 'gloss',
+      carId: getCar(this.params.get('car') ?? this.profile.carId ?? DEFAULT_CAR_ID).id,
+      paint: this.params.has('car') ? getCar(this.params.get('car')!).shape.defaultPaint : this.profile.paint,
+      finish: this.profile.finish as PaintFinish,
       autopilot: this.params.has('autopilot'),
     });
   }
@@ -71,6 +114,7 @@ export class App {
   startSession(cfg: SessionConfig): RaceSession {
     this.endSession();
     this.setScreen('race', null);
+    this.showroom.hide();
     this.session = new RaceSession(this.gfx, this.input, this.ui, cfg);
     return this.session;
   }
@@ -78,6 +122,7 @@ export class App {
   endSession(): void {
     this.session?.dispose();
     this.session = null;
+    this.showroom.show();
   }
 
   private frame(t: number): void {
@@ -100,14 +145,9 @@ export class App {
         this.session.hud.update({ ...this.session.hudBase(), position: 1, total: 1, lap: 1, laps: 1, timeMs: this.session.time * 1000, bestLapMs: 0, ping: 0, wrongWay: false, mode: 'test drive' });
         this.session.hud.drawMap(this.session.minimapDots());
       }
-    } else this.menuBackdrop(dt);
+    } else this.showroom.update(dt);
     this.gfx.render(dt);
     this.debug.drawCalls = this.gfx.drawCalls;
     requestAnimationFrame((tt) => this.frame(tt));
-  }
-
-  private menuBackdrop(_dt: number): void {
-    this.gfx.camera.position.set(0, 2, 8);
-    this.gfx.camera.lookAt(0, 0, 0);
   }
 }
