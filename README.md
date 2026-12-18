@@ -102,7 +102,32 @@ Levelling up unlocks matte, pearlescent, chrome and chameleon paint finishes in 
 
 Pick one of these options.
 
-### Option A: host from your computer with a Cloudflare quick tunnel (easiest, free)
+### Option A: one permanent link in the cloud (recommended)
+
+Client and server ship together as one Docker app (`deploy/Dockerfile.web`), so one deploy gives you one `https://` link that anyone can open. Pick Render or Fly.io.
+
+**Render (free, no install, deploys from GitHub)**
+1. Put this folder in a GitHub repository of your own (for example with GitHub Desktop: *Add existing repository*, then *Publish*). It can be private.
+2. Sign in at render.com with GitHub, press **New → Blueprint** and pick the repository. Render reads `render.yaml` and creates the free `nitro-legends` web service.
+3. Wait for the build (5-10 minutes the first time). Your link is `https://nitro-legends-<something>.onrender.com`.
+4. Every push to the repository redeploys automatically.
+
+Render's free plan sleeps after 15 minutes without visitors; the first visit after that takes about a minute to wake up. Rooms live in memory, so a redeploy or a sleep ends running lobbies.
+
+**Fly.io (always on, needs a card on file)**
+1. Install flyctl (macOS: `brew install flyctl`; Windows: `iwr https://fly.io/install.ps1 -useb | iex`) and sign in with `fly auth login`.
+2. Pick an app name and create it once: `fly apps create <name>`.
+3. From this folder:
+
+   ```bash
+   fly deploy . --config deploy/fly.web.toml --dockerfile deploy/Dockerfile.web --app <name> --ha=false
+   ```
+
+4. Your link is `https://<name>.fly.dev`. Run the same command again to update.
+
+Keep a single machine (`--ha=false`): rooms live in that machine's memory.
+
+### Option B: host from your computer with a Cloudflare quick tunnel (easiest, free)
 
 1. On your computer:
 
@@ -133,7 +158,7 @@ The tunnel carries WebSockets, so nothing else is needed. The address changes ea
 
 Your computer has to stay awake while you play. The racing feels best when ping is under about 200 ms; it is shown per player in the lobby and in the race standings.
 
-### Option B: deploy (client on Vercel, server on Fly.io)
+### Option C: split deploy (client on Vercel, server on Fly.io)
 
 The configs are in `/deploy`. Run every command from the repository root.
 
