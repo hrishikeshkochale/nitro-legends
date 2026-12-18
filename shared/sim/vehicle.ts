@@ -255,7 +255,7 @@ export class Vehicle {
       const a = Math.abs(alpha);
       const peak = VEHICLE.slipPeak;
       const shape = a < peak ? Math.sin((Math.PI / 2) * (a / peak)) : 1 - (1 - VEHICLE.slipFalloff) * clamp((a - peak) / (peak * 4), 0, 1);
-      let gripMul = wh.front ? 1 : rearGripMul;
+      let gripMul = wh.front ? 1 : this.drift.active ? rearGripMul : VEHICLE.rearGripBias;
       if (handbrakeRear) gripMul = Math.min(gripMul, DRIFT.handbrakeRearGrip);
       const muLat = this.phys.muLat * gripMul;
       const budget = Math.sqrt(Math.max(0, 1 - 0.85 * (fx / (maxFx || 1)) ** 2));
@@ -331,11 +331,9 @@ export class Vehicle {
       const t = scale(axis, VEHICLE.groundUprightTorque * dt);
       body.setAngvel({ x: w.x + t.x, y: w.y, z: w.z + t.z }, true);
     }
-    if (this.drift.active) {
-      const dw = this.drift.yawDelta;
-      if (dw !== 0) body.setAngvel({ x: w.x, y: w.y + dw, z: w.z }, true);
-      return;
-    }
+    const dw = this.drift.yawDelta; // drift angle controller, or stability control outside drifts
+    if (dw !== 0) { w.y += dw; body.setAngvel(w, true); }
+    if (this.drift.active) return;
     // grip: blend yaw rate toward bicycle-model target (stability + responsiveness)
     if (Math.abs(vF) > 3 && groundedCount >= 3) {
       const target = (-vF * Math.tan(this.steerAngle)) / this.wheelbase;

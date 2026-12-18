@@ -1,5 +1,5 @@
 // Drift state machine and arcade drift-angle controller.
-import { DRIFT } from '../config';
+import { DRIFT, VEHICLE } from '../config';
 import { clamp, wrapAngle } from '../math';
 import type { Vehicle, VehicleInput } from './vehicle';
 
@@ -10,6 +10,7 @@ export interface DriftState {
   yawDelta: number; // yaw-rate change to apply this step
   exitTimer: number;
   brakeHeld: number;
+  tapSteer: number; // most steering held during the current brake press
   tapWindow: number;
   velHeading: number;
   velRate: number;
@@ -18,7 +19,7 @@ export interface DriftState {
 }
 
 export function createDriftState(): DriftState {
-  return { active: false, angle: 0, rearGripMul: 1, yawDelta: 0, exitTimer: 0, brakeHeld: 0, tapWindow: 0, velHeading: 0, velRate: 0, duration: 0, started: false };
+  return { active: false, angle: 0, rearGripMul: 1, yawDelta: 0, exitTimer: 0, brakeHeld: 0, tapSteer: 0, tapWindow: 0, velHeading: 0, velRate: 0, duration: 0, started: false };
 }
 
 export function updateDrift(st: DriftState, veh: Vehicle, input: VehicleInput, beta: number, dt: number): void {
@@ -38,10 +39,12 @@ export function updateDrift(st: DriftState, veh: Vehicle, input: VehicleInput, b
     st.velHeading = Math.atan2(v.x, v.z);
   }
   // brake-tap detection
-  if (input.brake > 0.5) st.brakeHeld += dt;
+  // a tap counts only while already turning, so braking in a straight line before a corner never starts a drift
+  if (input.brake > 0.5) { st.brakeHeld += dt; st.tapSteer = Math.max(st.tapSteer, Math.abs(input.steer)); }
   else {
-    if (st.brakeHeld > 0 && st.brakeHeld < DRIFT.brakeTapMax) st.tapWindow = 0.4;
+    if (st.brakeHeld > 0 && st.brakeHeld < DRIFT.brakeTapMax && st.tapSteer >= DRIFT.tapSteerDuring) st.tapWindow = DRIFT.tapWindow;
     st.brakeHeld = 0;
+    st.tapSteer = 0;
   }
   st.tapWindow -= dt;
 
@@ -49,8 +52,9 @@ export function updateDrift(st: DriftState, veh: Vehicle, input: VehicleInput, b
   if (!st.active && canDrift) {
     let kick = false;
     if (input.handbrake && Math.abs(input.steer) > 0.2) kick = true;
-    else if (st.tapWindow > 0 && Math.abs(input.steer) > 0.3 && input.throttle > 0.3) kick = true;
-    if (kick || (Math.abs(beta) > DRIFT.enterAngle && input.throttle > 0.2 && Math.abs(input.steer) > 0.1)) {
+    else if (st.tapWindow > 0 && speed < DRIFT.tapMaxSpeed && Math.abs(input.steer) > DRIFT.tapMinSteer && input.throttle > DRIFT.tapMinThrottle) kick = true;
+    const slide = DRIFT.slipEntry && Math.abs(beta) > DRIFT.enterAngle && input.throttle > 0.2 && Math.abs(input.steer) > 0.1;
+    if (kick || slide) {
       st.active = true;
       st.started = true;
       st.duration = 0;
@@ -59,7 +63,17 @@ export function updateDrift(st: DriftState, veh: Vehicle, input: VehicleInput, b
       if (kick && Math.abs(beta) < DRIFT.targetAngle * 0.6) st.yawDelta = -Math.sign(input.steer) * DRIFT.entryYawKick;
     }
   }
-  if (!st.active) { st.rearGripMul = 1; return; }
+  if (!st.active) {
+    st.rearGripMul = 1;
+    // stability control: outside drifts, pull a slide beyond stabilityAngle back toward the direction of travel
+    const excess = Math.abs(beta) - VEHICLE.stabilityAngle;
+    if (excess > 0 && !input.handbrake && speed > DRIFT.minSpeed * 0.5 && veh.grounded >= 2) {
+      const targetYaw = st.velRate - Math.sign(beta) * VEHICLE.stabilityGain * excess;
+      const maxDw = VEHICLE.stabilityMaxYawAccel * dt;
+      st.yawDelta = clamp(targetYaw - veh.body.angvel().y, -maxDw, maxDw);
+    }
+    return;
+  }
 
   st.duration += dt;
   if (speed < DRIFT.minSpeed * 0.75 || veh.forwardSpeed < 0) { st.active = false; st.rearGripMul = 1; return; }
@@ -68,8 +82,11 @@ export function updateDrift(st: DriftState, veh: Vehicle, input: VehicleInput, b
 
   const dir = beta !== 0 ? Math.sign(beta) : -Math.sign(input.steer || 1);
   const into = -input.steer * dir; // +1 steering into the drift, -1 full countersteer
-  const target = clamp(
-    DRIFT.targetAngle + into * DRIFT.steerAngleRange + (input.throttle - 0.5) * DRIFT.throttleAngle,
+  // lifting off (no handbrake) releases the drift: the controller straightens the car and rear grip comes back
+  const lifted = input.throttle < DRIFT.liftThrottle && !input.handbrake;
+  const steerAdj = into >= 0 ? into * DRIFT.steerAngleRange : into * DRIFT.counterAngleRange;
+  const target = lifted ? 0 : clamp(
+    DRIFT.targetAngle + steerAdj + (input.throttle - 0.5) * DRIFT.throttleAngle,
     DRIFT.minTargetAngle, DRIFT.maxTargetAngle,
   );
   const stat = veh.phys.driftStat - 5;
@@ -79,5 +96,7 @@ export function updateDrift(st: DriftState, veh: Vehicle, input: VehicleInput, b
   const yaw = veh.body.angvel().y;
   const maxDw = DRIFT.maxAssistYawAccel * dt * (rwd ? 1 : 0.7);
   st.yawDelta += clamp(targetYaw - yaw, -maxDw, maxDw);
-  st.rearGripMul = clamp((rwd ? DRIFT.rearGripRWD : DRIFT.rearGripAWD) - stat * DRIFT.driftStatGripPerPoint, 0.3, 1);
+  const driftGrip = clamp((rwd ? DRIFT.rearGripRWD : DRIFT.rearGripAWD) - stat * DRIFT.driftStatGripPerPoint, 0.3, 1);
+  if (lifted || target < DRIFT.exitAngle) st.rearGripMul = Math.min(1, st.rearGripMul + DRIFT.recoverRate * dt);
+  else st.rearGripMul = driftGrip;
 }

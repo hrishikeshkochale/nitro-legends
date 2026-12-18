@@ -88,6 +88,10 @@ export const VEHICLE = {
   airDampingAng: 2.2,
   groundUprightTorque: 2.5,
   steerAssistYaw: 0.45, // blends yaw rate toward steering target at low/mid speed
+  rearGripBias: 1.12, // rear lateral mu multiplier outside drifts (slight understeer = stable)
+  stabilityAngle: 0.1, // rad of slide allowed before stability control catches it (outside drifts)
+  stabilityGain: 5, // 1/s, how fast the slide beyond stabilityAngle is pulled back
+  stabilityMaxYawAccel: 9, // rad/s^2
 } as const;
 
 export const DRIFT = {
@@ -97,20 +101,29 @@ export const DRIFT = {
   rearGripRWD: 0.62, // rear lateral mu multiplier while drifting
   rearGripAWD: 0.82,
   driftStatGripPerPoint: 0.018, // reduces rear grip with drift stat
-  enterAngle: 0.17, // rad slip (body vs velocity) to register drift state
+  slipEntry: false, // true = a big enough slide with throttle starts a drift by itself (off: only handbrake / brake-tap)
+  enterAngle: 0.17, // rad slip (body vs velocity) to register drift state when slipEntry is on
   exitAngle: 0.14, // rad, drift ends below this for exitHold seconds
-  exitHold: 0.35,
-  brakeTapMax: 0.3, // s, brake press shorter than this + steer starts a drift
+  exitHold: 0.2,
+  brakeTapMax: 0.2, // s, brake press shorter than this + steer starts a drift
+  tapWindow: 0.25, // s after the tap in which steer + throttle must follow
+  tapSteerDuring: 0.5, // steering needed while the brake is tapped
+  tapMaxSpeed: 42, // m/s (~150 km/h): above this a brake tap is just braking (handbrake still drifts)
+  tapMinSteer: 0.6,
+  tapMinThrottle: 0.5,
   entryYawKick: 0.6, // rad/s yaw impulse on handbrake/brake-tap entry
   targetAngle: 0.6, // rad (~34 deg) neutral-steer drift angle
-  steerAngleRange: 0.32, // rad added/removed by full in/counter steer
+  steerAngleRange: 0.32, // rad added by full steer into the drift
+  counterAngleRange: 0.55, // rad removed by full countersteer (enough to straighten and end the drift)
   throttleAngle: 0.1, // rad added at full throttle
-  minTargetAngle: 0.26,
+  minTargetAngle: 0, // the controller may straighten the car completely
   maxTargetAngle: 0.92,
   assistGainRWD: 3.6, // yaw-rate controller gain (1/s)
   assistGainAWD: 1.9,
   assistGainPerStat: 0.12,
   maxAssistYawAccel: 14, // rad/s^2
+  liftThrottle: 0.15, // below this throttle (no handbrake) the drift is released
+  recoverRate: 2.5, // 1/s, rear grip returns to normal while recovering
   momentumKeep: 0.75, // fraction of lateral tyre drag returned along velocity
   driveAlongVelocity: 0.6, // fraction of drive force applied along velocity in drift
 } as const;
