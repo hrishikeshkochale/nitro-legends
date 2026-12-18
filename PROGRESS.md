@@ -11,12 +11,12 @@
 - [x] Vitest + Playwright set up, screenshots, zero console errors
 
 ### 2. Drift, nitro, particles, post-processing, engine audio, driving feel checks
-- [ ] Drift model (handbrake / brake-tap, countersteer, throttle control) + nitro fill
-- [ ] Nitro boost: FOV kick, radial blur, blue flames, shake, whoosh
-- [ ] Tire smoke (instanced), skid marks, sparks
-- [ ] Post-processing: bloom, SMAA, ACES, SSAO, motion blur + speed lines
-- [ ] Procedural engine audio, tire squeal, impacts
-- [ ] Driving feel checks as automated tests
+- [x] Drift model (handbrake / brake-tap, countersteer, throttle control) + nitro fill
+- [x] Nitro boost: FOV kick, radial blur, blue flames, shake, whoosh
+- [x] Tire smoke (instanced), skid marks, sparks
+- [x] Post-processing: bloom, SMAA, ACES, SSAO, motion blur + speed lines
+- [x] Procedural engine audio, tire squeal, impacts (+ synthwave music, mp3 playlist)
+- [x] Driving feel checks as automated tests (laps, drag, drift, nitro; interpolation check lands with netcode in M3)
 
 ### 3. Colyseus lobby with room codes; two clients racing each other with smooth interpolation
 - [ ] Colyseus server, 5-char room codes, invite links
@@ -64,7 +64,13 @@
 - Walls are cuboid segments (robust, CCD-friendly); the road is a trimesh; flat tracks also get a ground slab.
 - Optional `.glb` car models and `.mp3` music are listed at build time by a Vite virtual module, so the client never requests missing files (keeps the console free of 404 errors).
 
+- Drift is an arcade state machine: handbrake flick or brake-tap with steer starts it; while drifting a yaw-rate controller steers the slip angle toward a target (≈34°) that steering in/counter and throttle move between 15° and 53°. RWD cars get a lower rear-grip multiplier and stronger controller than AWD, so they hold drifts longer.
+- Aero drag is cubic in speed (F = cd·v³/vTop) so low-top-speed cars are not penalised at mid speeds; drag races then follow the acceleration rating.
+- Drift score: points = angle(deg) × speed(km/h) × seconds × 0.12; chains within 1.6 s add +0.5 combo (max x5); wall contact loses the unbanked chain.
+- Frame time in the headless SwiftShader (CPU) renderer is ~100 ms regardless of content, so it is logged for trend only (e2e/perf-log.txt); draw calls (~75 per frame on Proving Grounds, Medium) are the actionable number.
+
 ## Known issues
 
 ## Verification log
+- 2026-12-18 M2: typecheck ✅, test ✅ (53 tests incl. feel checks: all bot laps clean, every car ≥98% top speed, drag order follows rating, drift held 4.3 s at 25-50°, RWD ≈2.5× AWD drift time, nitro +40% acceleration, drift/slipstream refill), build ✅, dev ✅, e2e ✅ (2 specs, 0 console errors; screenshots m2-drift-smoke, m2-nitro-boost, m2-autopilot-medium). Perf sample: 30 frames/10 s in SwiftShader, 74 draw calls.
 - 2026-12-18 M1: typecheck ✅, test ✅ (18 tests), build ✅, dev ✅ (client :5173 + server :2567), e2e ✅ (1 spec, 0 console errors; screenshots m1-main-menu, m1-test-drive-chase-cam). Sim: every car reaches ≥97% of top speed; bot laps complete on all circuits with 0 resets.

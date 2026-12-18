@@ -62,7 +62,7 @@ export const VEHICLE = {
   // Engine & drivetrain
   powerScale: 0.62, // real hp -> game watts multiplier
   launchAccelRWD: 9.6, // m/s^2 traction-limited launch
-  launchAccelAWD: 10.4,
+  launchAccelAWD: 10.0,
   launchAccelPerAccelStat: 0.45,
   idleRpm: 1000,
   powerCurvePeak: 0.86, // fraction of redline where power peaks
@@ -70,15 +70,15 @@ export const VEHICLE = {
   topGearOverspeed: 1.07, // top gear redline speed vs configured top speed
   shiftUpRpm: 0.93,
   shiftDownRpm: 0.5,
-  shiftTime: 0.12, // s without drive during a shift
+  shiftTime: 0.1, // s without drive during a shift
   brakeDecel: 15, // m/s^2 at full brake (before mu clamp)
   brakeFront: 0.62,
   reverseMaxSpeed: 14,
   reverseAccel: 6,
   engineBrake: 0.9, // m/s^2 decel off-throttle
-  nitroPowerMul: 1.55,
+  nitroPowerMul: 1.6,
   nitroTopSpeedMul: 1.1,
-  nitroLaunchMul: 1.3,
+  nitroLaunchMul: 1.45,
 
   // Arcade assists
   yawDamping: 0.55, // extra yaw damping when gripping (fraction of inertia)
@@ -101,7 +101,7 @@ export const DRIFT = {
   exitAngle: 0.14, // rad, drift ends below this for exitHold seconds
   exitHold: 0.35,
   brakeTapMax: 0.3, // s, brake press shorter than this + steer starts a drift
-  entryYawKick: 1.15, // rad/s yaw impulse on handbrake/brake-tap entry
+  entryYawKick: 0.6, // rad/s yaw impulse on handbrake/brake-tap entry
   targetAngle: 0.6, // rad (~34 deg) neutral-steer drift angle
   steerAngleRange: 0.32, // rad added/removed by full in/counter steer
   throttleAngle: 0.1, // rad added at full throttle
@@ -110,7 +110,7 @@ export const DRIFT = {
   assistGainRWD: 3.6, // yaw-rate controller gain (1/s)
   assistGainAWD: 1.9,
   assistGainPerStat: 0.12,
-  maxAssistYawAccel: 6.5, // rad/s^2
+  maxAssistYawAccel: 14, // rad/s^2
   momentumKeep: 0.75, // fraction of lateral tyre drag returned along velocity
   driveAlongVelocity: 0.6, // fraction of drive force applied along velocity in drift
 } as const;

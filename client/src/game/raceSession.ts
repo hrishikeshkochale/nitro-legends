@@ -15,6 +15,8 @@ import { Hud, MinimapDot } from '../ui/hud';
 import { CarEntity } from './carEntity';
 import { TrackScene } from './trackScene';
 import { CarFx } from './carFx';
+import { SessionAudio } from './sessionAudio';
+import { DriftScorer, DriftEvent } from '../../../shared/drift';
 
 export interface SessionConfig {
   trackId: string;
@@ -35,7 +37,11 @@ export class RaceSession {
   readonly cam: CameraRig;
   readonly hud: Hud;
   readonly fx: CarFx;
+  readonly audio: SessionAudio;
   readonly others: CarEntity[] = [];
+  readonly drift = new DriftScorer();
+  tandem = false;
+  onDriftEvent: ((e: DriftEvent) => void)[] = [];
   private acc = 0;
   time = 0;
   private autopilot: BotDriver | null = null;
@@ -57,11 +63,16 @@ export class RaceSession {
     this.hud = new Hud(uiRoot);
     this.hud.setTrack(this.scene.track);
     this.fx = new CarFx(gfx, this.scene.track, gfx.quality);
+    this.audio = new SessionAudio(this.vehicle, input);
     if (cfg.autopilot) this.autopilot = new BotDriver(this.scene.track, { skill: 0.9, laneOffset: 0 });
     // settle suspension before the first frame
     for (let i = 0; i < 60; i++) this.fixedStep({ throttle: 0, brake: 0, steer: 0, handbrake: false, nitro: false }, PHYSICS.fixedDt);
     this.local.capture();
     this.local.capture();
+  }
+
+  enableAutopilot(on = true): void {
+    this.autopilot = on ? new BotDriver(this.scene.track, { skill: 0.9, laneOffset: 0 }) : null;
   }
 
   private fixedStep(inp: VehicleInput, dt: number): void {
@@ -70,6 +81,15 @@ export class RaceSession {
     this.pw.step();
     this.vehicle.postStep(dt);
     this.local.capture();
+    const v = this.vehicle;
+    const ev = this.drift.update(dt, { drifting: v.drift.active, angleRad: v.drift.angle, speedMs: v.speed, wallHit: v.timeSinceWall === 0 && v.lastImpact > 0, tandem: this.tandem });
+    for (const e of ev) {
+      for (const h of this.onDriftEvent) h(e);
+      if (e.type === 'bank') this.hud.popup(`DRIFT +${e.points.toLocaleString()}${e.combo > 1 ? `  x${e.combo.toFixed(1)}` : ''}`, 'pink');
+      else if (e.type === 'chain') this.hud.popup(`COMBO x${e.combo.toFixed(1)}`, 'blue');
+      else if (e.type === 'crash') this.hud.popup('COMBO LOST', 'red');
+      else if (e.type === 'tandem') this.hud.popup('TANDEM!', 'green');
+    }
   }
 
   update(dt: number): void {
@@ -104,6 +124,7 @@ export class RaceSession {
     this.cam.update({ position: this.local.position, quaternion: this.local.quaternion, velocity: this.local.velocity, speedFrac, nitro: v.nitroActive }, dt);
     this.fx.update(dt, [this.local, ...this.others], this.local, this.cam);
     this.scene.update(this.time, this.local.position);
+    this.audio.update(dt, this.gfx.camera, this.fx.localImpact, this.fx.localScrape, this.others);
     const blur = Math.max(0, speedFrac - 0.45) / 0.55;
     this.gfx.speedFx.set(blur * 0.035 + (v.nitroActive ? 0.03 : 0), Math.max(0, speedFrac - 0.6) * 2.5 + (v.nitroActive ? 0.6 : 0), v.nitroActive ? 1 : 0, this.time);
   }
@@ -121,6 +142,7 @@ export class RaceSession {
 
   dispose(): void {
     this.fx.dispose();
+    this.audio.dispose();
     this.hud.dispose();
     for (const o of this.others) o.dispose();
     this.local.dispose();

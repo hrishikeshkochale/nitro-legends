@@ -311,7 +311,7 @@ export class Vehicle {
     // aero: drag + downforce
     const sp2 = this.speed * this.speed;
     const dragMul = this.slipstream ? 1 - NITRO.slipstreamDragReduction : 1;
-    if (this.speed > 0.1) body.applyImpulse(scale(norm(v), -this.cd * sp2 * dragMul * dt), true);
+    if (this.speed > 0.1) body.applyImpulse(scale(norm(v), -this.cd * sp2 * (this.speed / this.phys.topSpeed) * dragMul * dt), true);
     if (groundedCount > 0) {
       const down = VEHICLE.downforcePerV2 * m * sp2 * dt;
       const fb = VEHICLE.aeroBalanceFront;

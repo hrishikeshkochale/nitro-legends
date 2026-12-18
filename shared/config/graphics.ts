@@ -29,10 +29,11 @@ export const FX = {
   motionBlurMax: 0.055, // radial blur strength at top speed + nitro
   motionBlurStartSpeed: 0.45, // fraction of top speed where blur starts
   speedLinesStart: 0.6,
-  smokeLife: 1.6,
-  smokeSize: 1.4,
+  smokeLife: 1.5,
+  smokeOpacity: 0.2,
+  smokeSize: 0.9,
   smokeGrowth: 3.2,
-  smokeEmitPerSec: 40,
+  smokeEmitPerSec: 18,
   skidWidth: 0.28,
   skidFadeSec: 14,
   skidMinSlip: 0.22,

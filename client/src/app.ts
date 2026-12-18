@@ -19,6 +19,8 @@ export class App {
   private last = performance.now();
   private frameTimes: number[] = [];
   readonly params = new URLSearchParams(location.search);
+  perfRecord = false;
+  perfSamples: number[] = [];
   debug: DebugInfo = { screen: 'boot', fps: 0, frameMs: 0, drawCalls: 0, speedKmh: 0 };
 
   constructor(canvas: HTMLCanvasElement, ui: HTMLElement) {
@@ -71,6 +73,7 @@ export class App {
     const dt = Math.min(0.1, Math.max(0, (t - this.last) / 1000));
     this.last = t;
     this.frameTimes.push(dt * 1000);
+    if (this.perfRecord) this.perfSamples.push(dt * 1000);
     if (this.frameTimes.length > 120) this.frameTimes.shift();
     const avg = this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length;
     this.debug.frameMs = avg;

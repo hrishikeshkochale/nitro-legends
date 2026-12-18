@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CarDef } from '../../../shared/cars';
-import { VEHICLE } from '../../../shared/config';
+import { FX, VEHICLE } from '../../../shared/config';
 import { BodyProfile, GROUND_Y, WHEEL_REST_Y, bodyGeometry, bodyProfile, cabinGeometry } from './carBody';
 import { PaintFinish, makePaint } from './paint';
 
@@ -32,6 +32,7 @@ export class CarModel {
   readonly paint: THREE.MeshPhysicalMaterial;
   readonly exhausts: THREE.Vector3[] = [];
   private tail: THREE.MeshStandardMaterial;
+  private flames: THREE.Mesh[] = [];
   private head: THREE.MeshStandardMaterial;
   readonly profile: BodyProfile;
   readonly car: CarDef;
@@ -103,6 +104,21 @@ export class CarModel {
       g.translate(x, base + 0.2, -L - 0.02);
       chromeParts.push(g);
       this.exhausts.push(new THREE.Vector3(x, base + 0.2, -L - 0.1));
+    }
+    const flameOuter = new THREE.MeshBasicMaterial({ color: new THREE.Color('#3a7bff').multiplyScalar(3), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+    const flameInner = new THREE.MeshBasicMaterial({ color: new THREE.Color('#d8f0ff').multiplyScalar(4), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+    for (const e of this.exhausts) {
+      for (const [mat, r, l] of [[flameOuter, 0.09, FX.flameLength], [flameInner, 0.045, FX.flameLength * 0.6]] as const) {
+        const cg = new THREE.ConeGeometry(r, l, 10, 1, true);
+        cg.rotateX(-Math.PI / 2);
+        cg.translate(0, 0, -l / 2);
+        const f = new THREE.Mesh(cg, mat);
+        f.position.copy(e);
+        f.visible = false;
+        f.renderOrder = 6;
+        this.body.add(f);
+        this.flames.push(f);
+      }
     }
     const merged = (parts: THREE.BufferGeometry[], mat: THREE.Material): void => {
       if (!parts.length) return;
@@ -199,6 +215,17 @@ export class CarModel {
     }
     this.tail.emissiveIntensity = st.brake > 0.1 ? 4.5 : 1.4;
     this.tail.emissive.set(st.reversing ? '#ffffff' : '#ff1020');
+  }
+
+  setNitro(on: boolean, t: number): void {
+    for (let i = 0; i < this.flames.length; i++) {
+      const f = this.flames[i];
+      f.visible = on;
+      if (on) {
+        const k = 0.75 + 0.35 * Math.sin(t * 60 + i * 1.7) + 0.15 * Math.sin(t * 23 + i);
+        f.scale.set(1 + 0.15 * Math.sin(t * 40 + i), 1 + 0.15 * Math.cos(t * 37 + i), k);
+      }
+    }
   }
 
   setPaint(color: string, finish: PaintFinish): void {

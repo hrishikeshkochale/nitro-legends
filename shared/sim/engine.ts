@@ -27,7 +27,7 @@ export function createGearbox(): GearboxState {
   return { gear: 0, rpm: VEHICLE.idleRpm, rpmNorm: 0, shiftTimer: 0, reverse: false, revLimiter: false, shifted: 0 };
 }
 
-/** Aero drag coefficient so that drag equals peak top-gear power exactly at top speed. */
+/** Aero drag coefficient: drag force = cd * v^3 / vTop, equal to top-gear power exactly at top speed. */
 export function dragCoefficient(p: CarPhysics): number {
   const xTop = p.topSpeed / p.gearTop[p.gearTop.length - 1];
   const pc = powerCurve(xTop, true);
