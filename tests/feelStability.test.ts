@@ -1,6 +1,6 @@
 // DRIVING FEEL CHECK: normal driving stays under control. A keyboard-style driver (digital steering, full throttle
-// except when braking, never the handbrake) must not drop into drift mode by accident or slide past 57 degrees
-// unless it just hit a wall.
+// except when braking, never the handbrake) must not drop into drift mode by accident, spin, or slide past
+// 20 degrees in corners unless it just hit a wall.
 import { describe, it, expect } from 'vitest';
 import { BotDriver } from '../shared/sim/botDriver';
 import { DT, setup, step } from './simHelpers';
@@ -29,6 +29,7 @@ describe('driving feel: stability', () => {
         const r = await drive(track, car, 40);
         console.log(`[feel] ${track} ${car}: accidental drift ${r.drift.toFixed(1)} s, spin ${r.spin.toFixed(1)} s, max slide ${r.maxDeg.toFixed(0)} deg`);
         expect(r.spin).toBe(0);
+        expect(r.maxDeg).toBeLessThan(20); // corners are taken on grip, not sideways
         expect(r.drift).toBeLessThan(track === 'mountain_pass' ? 5 : 1);
       }
     }

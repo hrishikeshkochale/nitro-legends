@@ -145,8 +145,9 @@ export class Vehicle {
 
     // ---- steering (input smoothing + speed sensitivity)
     const target = clamp(input.steer, -1, 1);
+    const turnIn = VEHICLE.steerRate + (VEHICLE.steerRateHigh - VEHICLE.steerRate) * clamp(Math.abs(vF) / VEHICLE.steerSpeedRef, 0, 1);
     const rate = Math.abs(target) > Math.abs(this.steerInput) && Math.sign(target) === Math.sign(this.steerInput || target)
-      ? VEHICLE.steerRate : VEHICLE.steerReturnRate;
+      ? turnIn : VEHICLE.steerReturnRate;
     const ds = target - this.steerInput;
     this.steerInput += clamp(ds, -rate * dt, rate * dt);
     const sp = Math.pow(clamp(Math.abs(vF) / VEHICLE.steerSpeedRef, 0, 1), VEHICLE.steerSpeedCurve);

@@ -55,7 +55,8 @@ export const VEHICLE = {
   maxSteerHigh: 0.085, // rad at steerSpeedRef
   steerSpeedRef: 75, // m/s
   steerSpeedCurve: 1.25,
-  steerRate: 4.8, // rad/s of input change
+  steerRate: 4.8, // rad/s of input change at standstill
+  steerRateHigh: 2.4, // rad/s of input change at steerSpeedRef (keyboard taps turn in smoothly at speed)
   steerReturnRate: 7,
   driftSteerBonus: 0.22, // extra steer range during drift for countersteer (rad)
 
@@ -88,10 +89,10 @@ export const VEHICLE = {
   airDampingAng: 2.2,
   groundUprightTorque: 2.5,
   steerAssistYaw: 0.45, // blends yaw rate toward steering target at low/mid speed
-  rearGripBias: 1.12, // rear lateral mu multiplier outside drifts (slight understeer = stable)
-  stabilityAngle: 0.1, // rad of slide allowed before stability control catches it (outside drifts)
-  stabilityGain: 5, // 1/s, how fast the slide beyond stabilityAngle is pulled back
-  stabilityMaxYawAccel: 9, // rad/s^2
+  rearGripBias: 1.2, // rear lateral mu multiplier outside drifts (slight understeer = stable)
+  stabilityAngle: 0.05, // rad of slide allowed before stability control catches it (outside drifts)
+  stabilityGain: 8, // 1/s, how fast the slide beyond stabilityAngle is pulled back
+  stabilityMaxYawAccel: 14, // rad/s^2
 } as const;
 
 export const DRIFT = {
