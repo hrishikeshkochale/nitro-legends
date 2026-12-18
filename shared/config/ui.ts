@@ -11,6 +11,9 @@ export const UI = {
 export const PROGRESSION = {
   xpPerRace: 100,
   xpPerWin: 150,
+  xpPerPodium: 60,
+  dnfFactor: 0.3, // share of the race XP for a DNF
+  maxDriftXp: 300,
   xpPerPositionGained: 15,
   xpPerDriftPoint: 0.01,
   levelXp: 600,
@@ -21,6 +24,7 @@ export const LOBBY = {
   paints: ['#d81e2a', '#ff7a00', '#ffd400', '#2ecc40', '#00c2ff', '#1f4fff', '#8e2cff', '#ff3ea5', '#f5f5f5', '#1a1a1a', '#7d8590', '#c9a227'],
   chatRateMs: 600, // min ms between chat messages per player
   maxBots: 7,
+  quickBots: 3, // bots added by the menu's 'Race the bots' button
   defaultBots: 0,
   driftTimes: [60, 120, 180],
 } as const;

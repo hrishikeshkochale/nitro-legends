@@ -11,10 +11,17 @@ import { avatarThumb } from './render/avatarThumbs';
 import { parseDriver } from '../../shared/drivers';
 import { PaintFinish } from './render/paint';
 import { AdaptiveQuality, autoQuality } from './render/gpuDetect';
-import { loadSettings } from './game/settings';
+import { loadSettings, saveSettings, Settings } from './game/settings';
+import { buildSettings } from './ui/settingsScreen';
+import { buildPause } from './ui/pauseMenu';
+import { audio } from './audio/audioCore';
+import { music } from './audio/music';
 import { QualityName } from '../../shared/config';
 import { DEFAULT_CAR_ID, getCar } from '../../shared/cars';
 import { toKmh } from '../../shared/math';
+import { RoomView } from '../../shared/lobby';
+import { awardRace, recordLine } from './game/progress';
+import type { XpSummary } from './ui/results';
 
 export interface DebugInfo { screen: string; fps: number; frameMs: number; drawCalls: number; speedKmh: number; [k: string]: unknown }
 
@@ -35,22 +42,29 @@ export class App {
   readonly adaptive: AdaptiveQuality;
   perfSamples: number[] = [];
   debug: DebugInfo = { screen: 'boot', fps: 0, frameMs: 0, drawCalls: 0, speedKmh: 0 };
+  settings: Settings = loadSettings();
+  private detected = 'medium';
+  private overlay: HTMLElement | null = null;
+  paused = false;
 
   constructor(canvas: HTMLCanvasElement, ui: HTMLElement) {
     this.ui = ui;
     const forced = this.params.get('quality') as QualityName | null;
-    const setting = loadSettings().quality;
+    const setting = this.settings.quality;
     this.gfx = new Gfx(canvas, forced ?? (setting === 'auto' ? 'medium' : setting));
     const auto = !forced && setting === 'auto';
     if (auto) {
       const d = autoQuality(this.gfx.renderer);
       this.debug.gpu = d.gpu;
+      this.detected = d.quality;
       if (d.quality !== this.gfx.qualityName) this.gfx.applyQuality(d.quality);
     }
     this.adaptive = new AdaptiveQuality((q) => { this.gfx.applyQuality(q); this.debug.quality = q; }, this.gfx.qualityName, auto);
     this.debug.quality = this.gfx.qualityName;
     this.showroom = new Showroom(this.gfx);
     this.refreshShowroom();
+    this.applySettings(this.settings, false);
+    audio.onReady(() => { if (this.settings.musicOn) music.start(); });
     (window as unknown as { __nitro: App }).__nitro = this;
     requestAnimationFrame((t) => this.frame(t));
   }
@@ -69,11 +83,12 @@ export class App {
     const code = (this.params.get('join') ?? '').toUpperCase();
     const info = parseDriver(this.profile.driver);
     const s = buildMenu(this.profile.name, code, {
-      create: async (name) => { this.setName(name); const o = new Online(this); this.online = o; try { await o.create(); } catch (e) { this.online = null; throw e; } },
+      create: async (name, bots) => { this.setName(name); const o = new Online(this); this.online = o; try { await o.create(bots); } catch (e) { this.online = null; throw e; } },
       join: async (name, c) => { this.setName(name); const o = new Online(this); this.online = o; try { await o.join(c); } catch (e) { this.online = null; throw e; } },
       testDrive: () => this.startTestDrive(),
+      settings: () => this.openSettings(),
       garage: (name) => { if (name) this.setName(name); this.showGarage(() => this.showMenu(), 'Back to menu'); },
-    }, { avatar: avatarThumb(info.look), driverName: info.name, level: levelFor(this.profile.xp) }, error);
+    }, { avatar: avatarThumb(info.look), driverName: info.name, level: levelFor(this.profile.xp), record: recordLine(this.profile) }, error);
     this.setScreen('menu', s);
   }
 
@@ -106,6 +121,71 @@ export class App {
     this.setScreen('garage', g.root);
   }
 
+  /** Apply (and optionally persist) settings: audio mix, music, units, rumble, graphics preset. */
+  applySettings(s: Settings, save = true): void {
+    const prevQuality = this.settings.quality;
+    this.settings = s;
+    if (save) saveSettings(s);
+    audio.volumes = { master: s.master, music: s.music, sfx: s.sfx };
+    audio.applyVolumes();
+    if (s.musicOn && audio.ctx) music.start(); else if (!s.musicOn) music.stop();
+    this.input.rumbleOn = s.rumble;
+    if (this.session) this.session.hud.mph = s.units === 'mph';
+    if (save && s.quality !== prevQuality && !this.params.has('quality')) {
+      const q = s.quality === 'auto' ? (autoQuality(this.gfx.renderer).quality) : s.quality;
+      this.gfx.applyQuality(q);
+      this.adaptive.set(q, s.quality === 'auto');
+      this.debug.quality = q;
+    }
+  }
+
+  /** Settings overlay on top of whatever screen is showing. */
+  openSettings(onClose?: () => void): void {
+    this.closeOverlay();
+    this.input.enabled = false;
+    this.overlay = buildSettings(this.settings, {
+      change: (s) => this.applySettings(s),
+      nextTrack: () => { music.next(); if (!this.settings.musicOn) music.stop(); return trackName(music.current); },
+      currentTrack: () => trackName(music.current),
+      gamepad: () => this.input.gamepadName,
+      detected: () => this.detected,
+    }, () => { this.closeOverlay(); if (onClose) onClose(); });
+    document.body.append(this.overlay);
+  }
+
+  private closeOverlay(): void {
+    this.overlay?.remove();
+    this.overlay = null;
+    this.input.enabled = true;
+    this.paused = false;
+  }
+
+  togglePause(): void {
+    if (this.overlay) { this.closeOverlay(); return; }
+    if (!this.session || this.session.podium) return;
+    this.paused = true;
+    this.input.enabled = false;
+    const online = !!this.online;
+    this.overlay = buildPause(online, {
+      resume: () => this.closeOverlay(),
+      settings: () => this.openSettings(() => this.togglePause()),
+      leave: () => { this.closeOverlay(); if (this.online) void this.online.leave(); else this.showMenu(); },
+    });
+    document.body.append(this.overlay);
+  }
+
+  /** Award XP / records for a finished online race (once per race). */
+  awardRace(st: RoomView, myId: string): XpSummary | null {
+    const key = `${st.code}:${st.raceSeq}`;
+    if (key === this.lastAward) return null;
+    this.lastAward = key;
+    const r = awardRace(this.profile, st, myId);
+    if (!r) return null;
+    this.setProfile(r.profile);
+    return r.summary;
+  }
+  private lastAward = '';
+
   /** Called by the online controller when the player leaves or is disconnected. */
   closeOnline(error = ''): void {
     this.online = null;
@@ -129,10 +209,13 @@ export class App {
     this.showroom.hide();
     this.adaptive.reset();
     this.session = new RaceSession(this.gfx, this.input, this.ui, cfg);
+    this.session.hud.mph = this.settings.units === 'mph';
+    this.session.onPause = () => this.togglePause();
     return this.session;
   }
 
   endSession(): void {
+    if (this.paused) this.closeOverlay();
     this.session?.dispose();
     this.session = null;
     this.showroom.show();
@@ -165,3 +248,5 @@ export class App {
     requestAnimationFrame((tt) => this.frame(tt));
   }
 }
+
+function trackName(t: string): string { return t === 'synthwave' ? 'Nitro Synthwave (generated)' : t.replace(/\.mp3$/i, ''); }

@@ -28,6 +28,8 @@ export interface HudData {
 
 export interface MinimapDot { x: number; z: number; color: string; self: boolean }
 
+export interface BoardRow { pos: number; name: string; color: string; ping: number; me: boolean; bot: boolean; away: boolean }
+
 export function fmtTime(ms: number): string {
   if (!isFinite(ms) || ms <= 0) return '--:--.---';
   const m = Math.floor(ms / 60000), s = Math.floor((ms % 60000) / 1000), t = Math.floor(ms % 1000);
@@ -57,6 +59,9 @@ export class Hud {
   private mapBg: HTMLCanvasElement | null = null;
   private mapXf = { s: 1, ox: 0, oz: 0 };
   mph = false;
+
+  private board: HTMLElement;
+  private boardKey = '';
 
   constructor(parent: HTMLElement) {
     this.root = el('div', 'hud');
@@ -106,7 +111,9 @@ export class Hud {
     const track = el('div', 'launch-track');
     track.append(zone, this.launchNeedle);
     this.launch.append(el('div', 'launch-label', 'LAUNCH CONTROL — hold the revs in the green'), track);
-    this.root.append(tl, br, this.map, this.ping, this.countdown, this.wrong, this.popups, this.drift, this.launch);
+    this.board = el('div', 'hud-board');
+    this.board.id = 'hud-board';
+    this.root.append(tl, br, this.map, this.ping, this.board, this.countdown, this.wrong, this.popups, this.drift, this.launch);
     parent.append(this.root);
   }
 
@@ -184,6 +191,21 @@ export class Hud {
       const g = d.launchRpm >= MODES.drag.launchGreenLow && d.launchRpm <= MODES.drag.launchGreenHigh;
       this.launchNeedle.classList.toggle('good', g);
     } else this.launch.style.display = 'none';
+  }
+
+  /** Live standings with per-player ping (multiplayer). */
+  setBoard(rows: BoardRow[]): void {
+    const key = JSON.stringify(rows);
+    if (key === this.boardKey) return;
+    this.boardKey = key;
+    this.board.innerHTML = '';
+    for (const r of rows) {
+      const row = el('div', `brow${r.me ? ' me' : ''}${r.away ? ' away' : ''}`);
+      const sw = el('i', 'bsw');
+      sw.style.background = r.color;
+      row.append(el('b', '', String(r.pos)), sw, el('span', 'bname', r.name), el('span', 'bping', r.bot ? 'AI' : r.away ? '…' : `${r.ping}`));
+      this.board.append(row);
+    }
   }
 
   setCountdown(text: string, cls = ''): void {

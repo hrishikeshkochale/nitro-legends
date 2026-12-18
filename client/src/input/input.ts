@@ -81,7 +81,14 @@ export class Input {
     return c;
   }
 
+  /** Settings toggle for gamepad vibration. */
+  rumbleOn = true;
+
+  /** Name of the connected gamepad, or '' when none. */
+  get gamepadName(): string { return this.pad()?.id ?? ''; }
+
   rumble(strong: number, weak: number, ms: number): void {
+    if (!this.rumbleOn) return;
     const p = this.pad() as (Gamepad & { vibrationActuator?: { playEffect?: (t: string, o: object) => Promise<unknown> } }) | null;
     const act = p?.vibrationActuator;
     if (act?.playEffect) act.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak }).catch(() => undefined);

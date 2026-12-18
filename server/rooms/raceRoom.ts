@@ -1,15 +1,18 @@
 // The race room: lobby (settings, profiles, ready, chat, emotes), countdown, race relay and results.
 import { Client, Room, matchMaker } from '@colyseus/core';
-import { LOBBY, MODES, NET } from '../../shared/config';
-import { getCar } from '../../shared/cars';
+import { BOT, LOBBY, MODES, NET } from '../../shared/config';
+import { CARS, getCar } from '../../shared/cars';
+import { DRIVERS } from '../../shared/drivers';
+import { RaceEvent } from '../../shared/race';
 import {
   DEFAULT_SETTINGS, RoomSettings, sanitizeCar, sanitizeStats, sanitizeChat, sanitizeColor, sanitizeFinish, sanitizeName, sanitizeSettings,
 } from '../../shared/lobby';
-import { MSG, makeRoomCode, unpackSnap } from '../../shared/sim/protocol';
+import { MSG, makeRoomCode, packSnap, unpackSnap } from '../../shared/sim/protocol';
 import { serverNow } from '../clock';
 import { normalizeDriverString } from '../../shared/drivers';
 import { ChatState, PlayerState, RoomState } from './schema';
 import { RaceRunner } from './raceRunner';
+import { BotRace } from './botRace';
 
 interface JoinOptions { name?: unknown; carId?: unknown; paint?: unknown; finish?: unknown; driver?: unknown; level?: unknown }
 
@@ -17,6 +20,8 @@ export class RaceRoom extends Room<RoomState> {
   maxClients = NET.maxPlayers;
   state = new RoomState();
   private runner: RaceRunner | null = null;
+  private botRace: BotRace | null = null;
+  private botCounter = 0;
   private joinCounter = 0;
   private lastChat = new Map<string, number>();
   private phaseTimer: { clear(): void } | null = null;
@@ -43,7 +48,7 @@ export class RaceRoom extends Room<RoomState> {
     });
     this.onMessage(MSG.profile, (c, m: JoinOptions) => {
       const p = this.state.players.get(c.sessionId);
-      if (!p || this.state.phase !== 'lobby') return;
+      if (!p || (this.state.phase !== 'lobby' && this.state.phase !== 'results')) return;
       this.applyProfile(p, m ?? {});
     });
     this.onMessage(MSG.ready, (c, m: unknown) => {
@@ -53,13 +58,14 @@ export class RaceRoom extends Room<RoomState> {
     this.onMessage(MSG.settings, (c, m: Partial<Record<keyof RoomSettings, unknown>>) => {
       if (c.sessionId !== this.state.hostId || this.state.phase !== 'lobby' || !m || typeof m !== 'object') return;
       this.applySettings(sanitizeSettings(this.settings(), m));
+      this.syncBots();
     });
     this.onMessage(MSG.start, (c) => {
       if (c.sessionId !== this.state.hostId) return;
       if (this.state.phase === 'lobby' && this.allReady()) this.startCountdown();
     });
     this.onMessage(MSG.rematch, (c) => {
-      if (c.sessionId === this.state.hostId && this.state.phase === 'results') this.startCountdown();
+      if (c.sessionId === this.state.hostId && this.state.phase === 'results') { this.syncBots(); this.startCountdown(); }
     });
     this.onMessage(MSG.backToLobby, (c) => {
       if (c.sessionId === this.state.hostId && this.state.phase === 'results') this.toLobby();
@@ -105,6 +111,7 @@ export class RaceRoom extends Room<RoomState> {
     this.state.players.set(client.sessionId, p);
     if (!this.state.hostId) this.state.hostId = client.sessionId;
     this.pushChat('', '', `${p.name} joined${p.spectator ? ' (spectating)' : ''}`, true);
+    this.syncBots();
   }
 
   async onLeave(client: Client, consented: boolean): Promise<void> {
@@ -128,11 +135,39 @@ export class RaceRoom extends Room<RoomState> {
     this.runner?.markDnf(id);
     if (this.loading.delete(id) && !this.loading.size && this.state.phase === 'countdown') this.beginCountdown();
     this.pushChat('', '', `${p.name} left`, true);
+    this.syncBots();
     if (this.state.hostId === id) {
       const next = [...this.state.players.values()].filter((x) => !x.bot && x.connected).sort((a, b) => a.joinOrder - b.joinOrder)[0]
         ?? [...this.state.players.values()].filter((x) => !x.bot).sort((a, b) => a.joinOrder - b.joinOrder)[0];
       this.state.hostId = next ? next.id : '';
       if (next) this.pushChat('', '', `${next.name} is now the host`, true);
+    }
+  }
+
+  /** Lobby only: keep `settings.bots` AI opponents in the player list, within the room's capacity. */
+  private syncBots(): void {
+    if (this.state.phase !== 'lobby' && this.state.phase !== 'results') return;
+    const all = [...this.state.players.values()];
+    const humans = all.filter((p) => !p.bot).length;
+    const want = Math.max(0, Math.min(this.state.settings.bots, NET.maxPlayers - humans));
+    const bots = all.filter((p) => p.bot).sort((a, b) => a.joinOrder - b.joinOrder);
+    for (const b of bots.slice(want)) this.state.players.delete(b.id);
+    const used = new Set(bots.slice(0, want).map((b) => b.name));
+    for (let i = bots.length; i < want; i++) {
+      const p = new PlayerState();
+      p.id = `bot-${++this.botCounter}`;
+      p.bot = true;
+      p.ready = true;
+      p.joinOrder = 1000 + this.botCounter;
+      p.name = BOT.names.find((n) => !used.has(n)) ?? `Bot ${this.botCounter}`;
+      used.add(p.name);
+      const car = CARS[Math.floor(Math.random() * CARS.length)];
+      p.carId = car.id;
+      p.paint = sanitizeColor(LOBBY.paints[Math.floor(Math.random() * LOBBY.paints.length)], car.shape.defaultPaint);
+      p.driver = `p:${DRIVERS[Math.floor(Math.random() * DRIVERS.length)].id}`;
+      p.level = 1 + Math.floor(Math.random() * BOT.maxLevel);
+      p.spectator = this.state.phase !== 'lobby';
+      this.state.players.set(p.id, p);
     }
   }
 
@@ -179,6 +214,9 @@ export class RaceRoom extends Room<RoomState> {
       this.runner!.addRacer(p.id, p.carId, i);
     });
     for (const p of this.state.players.values()) if (!racers.includes(p)) p.spectator = true;
+    this.botRace?.dispose();
+    const bots = racers.filter((p) => p.bot).map((p) => ({ id: p.id, carId: p.carId, slot: p.slot }));
+    this.botRace = bots.length ? new BotRace(settings, bots) : null;
     this.state.raceSeq++;
     this.state.countdownEnd = 0;
     this.state.raceStart = 0;
@@ -188,7 +226,6 @@ export class RaceRoom extends Room<RoomState> {
     this.phaseTimer?.clear();
     const seq = this.state.raceSeq;
     this.phaseTimer = this.clock.setTimeout(() => { if (this.state.raceSeq === seq && !this.state.raceStart) this.beginCountdown(); }, MODES.loadTimeoutMs);
-    this.lock();
   }
 
   /** Everyone has loaded (or the load timeout hit): start the synced 3-2-1. */
@@ -207,10 +244,12 @@ export class RaceRoom extends Room<RoomState> {
 
   private toLobby(): void {
     this.runner = null;
+    this.botRace?.dispose();
+    this.botRace = null;
     this.state.phase = 'lobby';
-    for (const p of this.state.players.values()) { p.ready = false; p.spectator = false; }
+    for (const p of this.state.players.values()) { p.ready = p.bot; p.spectator = false; }
     this.phaseTimer?.clear();
-    this.unlock();
+    this.syncBots();
   }
 
   private onSnap(c: Client, m: unknown): void {
@@ -218,10 +257,13 @@ export class RaceRoom extends Room<RoomState> {
     if (!this.runner || (ph !== 'countdown' && ph !== 'racing') || !Array.isArray(m)) return;
     const s = unpackSnap(m);
     if (!s) return;
-    const ev = this.runner.onSnap(c.sessionId, s, m as number[], serverNow());
-    if (!ev) return;
+    this.handleEvents(this.runner.onSnap(c.sessionId, s, m as number[], serverNow()), c);
+  }
+
+  private handleEvents(ev: RaceEvent[] | null, c: Client | null): void {
+    if (!ev || !this.runner) return;
     for (const e of ev) {
-      if (e.type === 'checkpoint') c.send(MSG.raceEvent, e);
+      if (e.type === 'checkpoint') c?.send(MSG.raceEvent, e);
       else this.broadcast(MSG.raceEvent, e);
       if (e.type === 'finish' && !this.runner.firstFinishAt) {
         this.runner.firstFinishAt = serverNow();
@@ -230,10 +272,33 @@ export class RaceRoom extends Room<RoomState> {
     }
   }
 
+  private stepBots(now: number): void {
+    const br = this.botRace, r = this.runner;
+    if (!br || !r) return;
+    const snaps = br.update(now, this.state.raceStart || Number.MAX_SAFE_INTEGER);
+    if (!snaps) return;
+    for (const [id, s] of snaps) {
+      if (!this.state.players.has(id)) { br.remove(id); continue; }
+      const raw = packSnap(s);
+      const u = unpackSnap(raw);
+      if (u) this.handleEvents(r.onSnap(id, u, raw, now), null);
+    }
+  }
+
+  private botStats(): void {
+    const br = this.botRace;
+    if (!br) return;
+    for (const id of br.bots.keys()) {
+      const p = this.state.players.get(id);
+      if (p && (p.finished || this.state.phase === 'results')) p.stats = JSON.stringify(br.stats(id));
+    }
+  }
+
   private tick(): void {
     const r = this.runner;
     if (!r || (this.state.phase !== 'countdown' && this.state.phase !== 'racing')) return;
     const now = serverNow();
+    this.stepBots(now);
     const pend = r.takePending();
     if (pend) this.broadcast(MSG.snaps, { t: now, s: pend });
     for (const row of r.standings()) {
@@ -253,6 +318,12 @@ export class RaceRoom extends Room<RoomState> {
         if (p) { p.pos = row.pos; p.finished = row.finished; p.finishTime = row.finishTime; p.dnf = row.dnf; p.score = row.score; }
       }
       this.state.phase = 'results';
-    }
+      this.botStats();
+    } else this.botStats();
+  }
+
+  onDispose(): void {
+    this.botRace?.dispose();
+    this.botRace = null;
   }
 }

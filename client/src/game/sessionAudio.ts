@@ -16,6 +16,8 @@ export class SessionAudio {
   private scrapeCd = 0;
   private impactCd = 0;
   muted = false;
+  /** Spectating: silence the (parked) local car but keep remote engines. */
+  localOff = false;
 
   constructor(readonly vehicle: Vehicle, readonly input: Input) {
     this.engine = new EngineSound(vehicle.car.real.engine, vehicle.phys.redline);
@@ -24,12 +26,13 @@ export class SessionAudio {
 
   update(dt: number, cam: THREE.Camera, impact: number, scrape: boolean, others: CarEntity[]): void {
     const v = this.vehicle;
-    const vol = this.muted ? 0 : 1;
+    const vol = this.muted || this.localOff ? 0 : 1;
     const load = Math.max(v.input.throttle, v.nitroActive ? 1 : 0);
     this.engine.update(v.gearbox.rpmNorm, load, vol);
     let slip = 0;
     for (const w of v.wheels) if (w.contact) slip = Math.max(slip, w.skid);
-    this.loops.update(this.muted ? 0 : slip, v.nitroActive && !this.muted);
+    const quiet = this.muted || this.localOff;
+    this.loops.update(quiet ? 0 : slip, v.nitroActive && !quiet);
     if (v.nitroActive && !this.wasNitro) { sfx.nitroStart(); this.input.rumble(0.3, 0.6, 250); }
     this.wasNitro = v.nitroActive;
     if (v.gearbox.shifted !== 0) sfx.shift();

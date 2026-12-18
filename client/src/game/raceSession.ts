@@ -57,6 +57,13 @@ export class RaceSession {
   stepFilter: ((inp: VehicleInput, dt: number) => VehicleInput) | null = null;
   onPostStep: ((dt: number) => void)[] = [];
   podium: Podium | null = null;
+  /** Spectator mode: no local car; the camera follows `spectate`, steering left/right asks for the next car. */
+  spectating = false;
+  spectate: CarEntity | null = null;
+  onSpectateSwitch: ((dir: number) => void) | null = null;
+  /** Esc / Start pressed. */
+  onPause: (() => void) | null = null;
+  private lastSteerDir = 0;
 
   constructor(readonly gfx: Gfx, readonly input: Input, uiRoot: HTMLElement, readonly cfg: SessionConfig) {
     this.scene = new TrackScene(gfx, cfg.trackId);
@@ -127,12 +134,15 @@ export class RaceSession {
 
   update(dt: number): void {
     if (this.podium) { this.updatePodium(dt); return; }
+    if (this.spectating) { this.updateSpectator(dt); return; }
     const c = this.input.poll();
+    if (c.pause) this.onPause?.();
     if (c.camera) this.cam.cycle();
     this.cam.lookBack = c.lookBack;
     if (c.reset && !this.frozen) this.vehicle.resetToTrack();
     let inp: VehicleInput = c;
-    if (this.autopilot) inp = { ...this.autopilot.update(this.vehicle.botView(), dt), shiftUp: c.shiftUp, shiftDown: c.shiftDown };
+    // the autopilot only drives once controls are live, so its stuck timer can't fire during the countdown
+    if (this.autopilot && this.controlsEnabled) inp = { ...this.autopilot.update(this.vehicle.botView(), dt), shiftUp: c.shiftUp, shiftDown: c.shiftDown };
     if (!this.controlsEnabled) inp = { ...inp, throttle: 0, steer: 0, nitro: false, brake: this.frozen ? 0 : inp.brake, handbrake: false };
     if (this.inputFilter) inp = this.inputFilter(inp);
     this.lastInput = inp;
@@ -163,14 +173,38 @@ export class RaceSession {
     this.gfx.speedFx.set(blur * 0.035 + (v.nitroActive ? 0.03 : 0), Math.max(0, speedFrac - 0.6) * 2.5 + (v.nitroActive ? 0.6 : 0), v.nitroActive ? 1 : 0, this.time);
   }
 
+  private updateSpectator(dt: number): void {
+    const c = this.input.poll();
+    if (c.pause) this.onPause?.();
+    if (c.camera) this.cam.cycle();
+    this.cam.lookBack = c.lookBack;
+    const dir = Math.abs(c.steer) > 0.5 ? Math.sign(c.steer) : 0;
+    if (dir && dir !== this.lastSteerDir) this.onSpectateSwitch?.(dir);
+    this.lastSteerDir = dir;
+    this.time += dt;
+    this.local.model.root.visible = false;
+    this.audio.localOff = true;
+    for (const o of this.others) o.render(1, dt);
+    for (const h of this.onFrame) h(dt);
+    const t = this.spectate ?? this.others[0] ?? null;
+    if (t) {
+      const speedFrac = Math.min(1.2, t.vis.speed / 90);
+      this.cam.update({ position: t.position, quaternion: t.quaternion, velocity: t.velocity, speedFrac, nitro: t.vis.nitro }, dt);
+      this.scene.update(this.time, t.position);
+      this.fx.update(dt, this.others, t, this.cam);
+    } else this.scene.update(this.time, this.local.position);
+    this.audio.update(dt, this.gfx.camera, 0, false, this.others);
+    this.gfx.speedFx.set(0, 0, 0, this.time);
+  }
+
   hudBase(): { speedKmh: number; rpmNorm: number; gear: number; nitro: number; nitroActive: boolean } {
     const v = this.vehicle;
     return { speedKmh: toKmh(Math.abs(v.forwardSpeed)), rpmNorm: v.gearbox.rpmNorm, gear: v.gearbox.reverse ? -1 : v.gearbox.gear, nitro: v.nitro, nitroActive: v.nitroActive };
   }
 
   minimapDots(): MinimapDot[] {
-    const dots: MinimapDot[] = this.others.map((o) => ({ x: o.position.x, z: o.position.z, color: '#' + (o.model.paint.color as THREE.Color).getHexString(), self: false }));
-    dots.push({ x: this.local.position.x, z: this.local.position.z, color: '#22e6ff', self: true });
+    const dots: MinimapDot[] = this.others.map((o) => ({ x: o.position.x, z: o.position.z, color: '#' + (o.model.paint.color as THREE.Color).getHexString(), self: this.spectating && o === this.spectate }));
+    if (!this.spectating) dots.push({ x: this.local.position.x, z: this.local.position.z, color: '#22e6ff', self: true });
     return dots;
   }
 

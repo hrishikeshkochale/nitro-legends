@@ -1,15 +1,17 @@
 // Main menu: name entry, create lobby, join by code / invite link, test drive.
 import { isRoomCode, normalizeRoomCode } from '../../../shared/sim/protocol';
+import { LOBBY } from '../../../shared/config';
 import { button, el } from './dom';
 
 export interface MenuActions {
-  create(name: string): Promise<void>;
+  create(name: string, bots?: number): Promise<void>;
   join(name: string, code: string): Promise<void>;
   testDrive(): void;
+  settings(): void;
   garage(name: string): void;
 }
 
-export interface MenuProfile { avatar: string; driverName: string; level: number }
+export interface MenuProfile { avatar: string; driverName: string; level: number; record: string }
 
 export function buildMenu(initialName: string, initialCode: string, actions: MenuActions, prof: MenuProfile, error = ''): HTMLElement {
   const s = el('div', 'screen menu-screen');
@@ -20,7 +22,9 @@ export function buildMenu(initialName: string, initialCode: string, actions: Men
   img.src = prof.avatar;
   img.alt = prof.driverName;
   const who = el('div', 'profile-who');
-  who.append(el('div', 'profile-driver', prof.driverName), el('div', 'muted', `Level ${prof.level}`));
+  const lv = el('div', 'muted', `Level ${prof.level}`);
+  lv.id = 'profile-level';
+  who.append(el('div', 'profile-driver', prof.driverName), lv, el('div', 'muted small profile-record', prof.record));
   const garage = button('Garage', () => actions.garage(name.value.trim()), 'btn small');
   garage.id = 'garage-btn';
   card.append(img, who, garage);
@@ -37,12 +41,15 @@ export function buildMenu(initialName: string, initialCode: string, actions: Men
     if (!n) { err.textContent = 'Enter a name first'; name.focus(); return null; }
     return n;
   };
-  const create = button('Create Lobby', async () => {
+  const doCreate = async (bots?: number) => {
     const n = needName(); if (!n) return;
     busy(true); err.textContent = '';
-    try { await actions.create(n); } catch (e) { err.textContent = `Could not create lobby: ${(e as Error).message || 'server unreachable'}`; busy(false); }
-  }, 'btn primary');
+    try { await actions.create(n, bots); } catch (e) { err.textContent = `Could not create lobby: ${(e as Error).message || 'server unreachable'}`; busy(false); }
+  };
+  const create = button('Create Lobby', () => void doCreate(), 'btn primary');
   create.id = 'create-btn';
+  const vsBots = button('Race the Bots', () => void doCreate(LOBBY.quickBots), 'btn');
+  vsBots.id = 'bots-btn';
   const code = el('input', 'txt code-input');
   code.id = 'code-input';
   code.placeholder = 'CODE';
@@ -61,11 +68,19 @@ export function buildMenu(initialName: string, initialCode: string, actions: Men
   code.addEventListener('keydown', (e) => { if (e.key === 'Enter') void doJoin(); });
   const joinRow = el('div', 'row');
   joinRow.append(code, join);
-  const test = button('Test Drive (solo)', () => actions.testDrive(), 'btn ghost');
+  const test = button('Test Drive', () => actions.testDrive(), 'btn ghost');
   test.id = 'test-drive-btn';
-  col.append(card, nameLbl, name, create, el('label', 'lbl', 'Join with a code'), joinRow, test, err);
+  const quick = el('div', 'row');
+  quick.append(vsBots, test);
+  const set = button('Settings', () => actions.settings(), 'btn small');
+  set.id = 'settings-btn';
+  const btns = el('div', 'profile-btns');
+  garage.remove();
+  btns.append(garage, set);
+  card.append(btns);
+  col.append(card, nameLbl, name, create, el('label', 'lbl', 'Join with a code'), joinRow, quick, err);
   s.append(col);
-  s.append(el('div', 'hint', 'W/A/S/D or arrows to drive · Space handbrake · Shift nitro · C camera · R reset · B look back'));
+  s.append(el('div', 'hint', 'W/A/S/D or arrows to drive · Space handbrake · Shift nitro · C camera · R reset · B look back · Esc pause'));
   setTimeout(() => (initialName ? (initialCode ? join : create) : name).focus(), 0);
   return s;
 }

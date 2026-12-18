@@ -119,8 +119,8 @@ export class LobbyScreen {
       if (p.id === st.hostId) nm.append(el('span', 'crown', ' ♛'));
       nm.append(el('small', '', `${drv.name} · Lv ${p.level}`));
       const car = el('span', 'pcar muted', getCar(p.carId).name);
-      const ping = el('span', 'pping muted', p.connected ? `${p.ping} ms` : 'reconnecting…');
-      const rd = el('span', `pready ${p.ready || p.id === st.hostId ? 'on' : ''}`, p.id === st.hostId ? 'HOST' : p.ready ? 'READY' : '—');
+      const ping = el('span', 'pping muted', p.bot ? 'AI' : p.connected ? `${p.ping} ms` : 'reconnecting…');
+      const rd = el('span', `pready ${p.ready || p.id === st.hostId ? 'on' : ''}${p.bot ? ' bot' : ''}`, p.id === st.hostId ? 'HOST' : p.bot ? 'BOT' : p.ready ? 'READY' : '—');
       row.append(av, nm, car, ping, rd);
       this.players.append(row);
     }
@@ -142,6 +142,7 @@ export class LobbyScreen {
     }
     // buttons
     const others = list.filter((p) => p.id !== st.hostId && !p.bot && p.connected);
+    const humans = list.filter((p) => !p.bot).length;
     const allReady = others.every((p) => p.ready);
     this.readyBtn.style.display = host ? 'none' : '';
     this.readyBtn.textContent = this.isReady ? 'Ready ✓' : 'Ready';
@@ -150,13 +151,13 @@ export class LobbyScreen {
     this.startBtn.style.display = host ? '' : 'none';
     this.startBtn.disabled = !allReady || racing;
     this.status.textContent = racing ? '' : host
-      ? (allReady ? (others.length ? 'Everyone is ready!' : 'Invite a friend with the code, or start solo.') : 'Waiting for players to ready up…')
+      ? (allReady ? (others.length ? 'Everyone is ready!' : humans < list.length ? 'Ready to race the bots!' : 'Invite a friend with the code, add bots, or start solo.') : 'Waiting for players to ready up…')
       : (this.isReady ? 'Waiting for the host to start…' : 'Pick your car, then press Ready.');
   }
 
   private renderSettings(st: RoomView, host: boolean): void {
     const s = st.settings;
-    const key = JSON.stringify([s.mode, s.track, s.laps, s.drag, s.driftTime, s.collisions, host, st.phase]);
+    const key = JSON.stringify([s.mode, s.track, s.laps, s.bots, s.drag, s.driftTime, s.collisions, host, st.phase]);
     if (key === this.lastSettingsKey) return;
     this.lastSettingsKey = key;
     const b = this.settingsBox;
@@ -181,6 +182,9 @@ export class LobbyScreen {
       time.id = 'drift-time-select';
       grid.append(field('Time', time));
     }
+    const bots = select(range(0, LOBBY.maxBots).map((n) => ({ value: String(n), label: n ? `${n} bot${n > 1 ? 's' : ''}` : 'No bots' })), String(s.bots), (v) => this.a.settings({ bots: Number(v) }));
+    bots.id = 'bots-select';
+    grid.append(field('AI opponents', bots));
     grid.append(field('Collisions', select([{ value: 'on', label: 'On' }, { value: 'off', label: 'Ghost' }], s.collisions ? 'on' : 'off', (v) => this.a.settings({ collisions: v === 'on' }))));
     for (const sel of grid.querySelectorAll('select')) (sel as HTMLSelectElement).disabled = dis;
     b.append(grid);

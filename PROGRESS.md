@@ -43,10 +43,10 @@
 - [x] Low/Medium/High/Ultra presets + GPU auto-detect + adaptive downgrade
 
 ### 7. Bots, reconnect, host handoff, rematch, final polish
-- [ ] Server-side bots on racing line
-- [ ] 30 s reconnect window, host handoff, late-join spectate, ping display
-- [ ] Rematch without reload
-- [ ] Progression: XP, wins, bests, unlockable finishes; music; settings
+- [x] Server-side bots on racing line (race, drag and drift behaviour), fill slots, solo "Race the Bots"
+- [x] 30 s reconnect window (client auto-reconnect + overlay, reload rejoins), host handoff, late-join spectate, ping per player
+- [x] Rematch without reload (bots kept)
+- [x] Progression: XP, wins, bests, unlockable finishes; synthwave music; settings screen + pause menu
 
 ### 8. Final deliverables
 - [ ] README.md
@@ -93,13 +93,21 @@
 - Distant silhouettes (skyline, mountain range) follow the camera like the sky and skip fog, with the haze colour baked in. Their radius scales with the preset's draw distance.
 - Quality "auto" (default) picks a preset from the unmasked GPU renderer string. Software renderers and old iGPUs get Low, unknown desktop GPUs get Medium, GTX 10/16 / RX / Apple M2+ get High, and RTX 30+ get Ultra. Phones get Low or Medium. During races, auto mode steps down one preset whenever the average over 6 s falls below 40 fps (never up). `?quality=` in the URL forces a preset and turns auto off.
 
+- Bots are simulated on the server in one shared Rapier world per race (same `/shared/sim` vehicle and BotDriver as the tests), stepped at 120 Hz from the room tick and fed through the same snapshot validation and relay path as players, so clients cannot tell them apart from remote players. Lobby "AI opponents" (0-7) keeps bot rows in the player list (names, random car, paint and driver); bots fill only free slots (8 total).
+- Bots collide with each other on the server and with players on each client (through the usual remote-car proxies), but the server bots do not react to players' cars. Simple and stable; good enough for arcade racing.
+- Drag bots use the scripted launch/shift driver (rev in the green, shift at the perfect point, nitro in 4th). Drift bots brake to ~83 km/h before corners, flick the handbrake and hold ~29° with a countersteer controller, then recover. After three tuning rounds they still spin on some hairpins, so they score modestly (trade-off accepted: they stay on track and make progress; players can beat them).
+- Reconnect: unexpected socket closes trigger automatic `client.reconnect(token)` retries every 1.5 s for 30 s under a "reconnecting" overlay; the token is also kept in sessionStorage so reloading the page inside the window takes the old slot back. The room is no longer locked during races, so late joiners can enter and spectate (camera follows a racer; ←/→ switch car, C camera).
+- A live standings board with per-player ping (AI for bots) sits under the race HUD; the lobby shows ping per player.
+- XP: finish 100, win +150, podium +60, +15 per place gained from the grid (sprint/circuit), drift points ×0.01 (max 300), DNF 30. 600 XP per level. Results show the XP breakdown, level bar, newly unlocked finishes and new records (wins, best 1/4 and 1/2 mile ET, best drift score), which also appear on the menu profile card.
+- Settings (menu button and Esc/Start pause menu): quality (Auto shows the detected preset), master/music/effects volume, music on/off with next track, keyboard and gamepad bindings, rumble toggle, km/h or mph (HUD and results). Online races keep running while the pause menu is open.
+
 ## Known issues
-- The e2e autopilot does not drift yet, so the e2e drift race ends 0-0 (drift-capable bots come in M7).
 - `shared/sim/vehicle.ts` is ~450 lines (over the ~400 guideline); to be split when it is next touched.
 - With two SwiftShader pages the headless sim runs below real time, so the second drag finisher can DNF in e2e; the podium assertion reads the actual standings.
 - Headless SwiftShader runs at 10-20 fps, which makes the measured ping/transit there 300-600 ms; real browsers are not affected.
 
 ## Verification log
+- 2026-12-18 M7: typecheck ✅, test ✅ (85 tests incl. server bots: drift bots score and make progress, drag bots finish the 1/4 mile, bots hold on the grid; progression XP/levels/unlocks/records), build ✅, dev ✅ (clean start and shutdown), e2e ✅ (8 specs, 0 console errors; settings tabs, mph HUD, "Race the Bots" lobby with 3 bots, bots driving and streaming, live board, pause menu, results XP + record, rematch with bots, guest connection drop → overlay → same slot back with identical positions, late joiner spectates, host leaves → next player is host; screenshots m7-settings-graphics, m7-settings-audio, m7-settings-controls, m7-lobby-bots, m7-race-bots, m7-pause, m7-results-xp, m7-reconnecting, m7-spectate). Draw calls: Night City 113, Coastal 133, Mountain 83, Drag Strip 179. Perf sample: 35 frames/10 s SwiftShader, 74 draw calls.
 - 2026-12-18 M6: typecheck ✅, test ✅ (79 tests incl. GPU preset detection), build ✅, dev ✅, e2e ✅ (6 specs, 0 console errors; run resumed after a container restart: specs 1-5 then 6; auto-detect maps SwiftShader to Low; test drive on every track; screenshots m6-night-city, m6-coastal-highway, m6-mountain-pass, m6-drag-strip). Draw calls: Night City 113 (Medium), Coastal 133 (High), Mountain 83 (Medium), Drag Strip 171 (High).
 - 2026-12-18 M5: typecheck ✅, test ✅ (76 tests incl. driver roster, driver wire format round-trip and hostile-input sanitising, deterministic catchphrases; 11 cars each win their niche), build ✅, dev ✅, e2e ✅ (5 specs, 0 console errors; garage car/paint/driver tabs, finish locks, profile persists across reload, custom driver creator, lobby avatars + garage from lobby with live paint sync, catchphrase bubble in race, avatar name tags, podium avatars; screenshots m5-menu-showroom, m5-garage-car, m5-garage-paint, m5-garage-driver, m5-garage-creator, m5-lobby-avatars, m5-race-bubble, m5-podium-avatars). Perf sample: 28 frames/10 s SwiftShader, 74 draw calls.
 - 2026-12-18 M4: typecheck ✅, test ✅ (69 tests incl. drag rules: perfect run ET 8.06 s / trap 344 km/h, sloppy run 1.4 s slower; lobby validation), build ✅, dev ✅, e2e ✅ (4 specs, 0 console errors; two clients race Drag to the results podium, back to lobby, Drift (1 min) to results, rematch; screenshots m4-lobby-drag, m4-drag-launch-control, m4-drag-run, m4-results-drag, m4-results-drag-guest, m4-drift-hud, m4-results-drift). Perf sample: 29 frames/10 s SwiftShader, 74 draw calls.

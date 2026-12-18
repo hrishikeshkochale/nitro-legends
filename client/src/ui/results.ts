@@ -4,9 +4,11 @@ import { getCar } from '../../../shared/cars';
 import { getTrackDef } from '../../../shared/tracks/defs';
 import { button, el } from './dom';
 import { fmtTime } from './hud';
+import type { XpAward } from '../../../shared/progression';
 
 const sec = (ms?: number): string => (ms && ms > 0 ? `${(ms / 1000).toFixed(3)} s` : '—');
-const kmh = (v?: number): string => (v && v > 0 ? `${Math.round(v)} km/h` : '—');
+let useMph = false;
+const kmh = (v?: number): string => (v && v > 0 ? (useMph ? `${Math.round(v * 0.621371)} mph` : `${Math.round(v)} km/h`) : '—');
 
 interface Col { h: string; v: (p: PlayerView, s: RunStats, lead: PlayerView) => string; cls?: string }
 
@@ -49,7 +51,12 @@ export function sortedRacers(st: RoomView): PlayerView[] {
   return rows.sort((a, b) => a.pos - b.pos);
 }
 
-export function buildResults(st: RoomView, myId: string, actions: { rematch(): void; lobby(): void; leave(): void }): { root: HTMLElement; refresh(st: RoomView): void } {
+export interface XpSummary { award: XpAward; level: number; levelUp: boolean; unlocked: string[]; records: string[]; xpInLevel: number; levelXp: number }
+
+export interface ResultsView { root: HTMLElement; refresh(st: RoomView): void; showXp(x: XpSummary): void }
+
+export function buildResults(st: RoomView, myId: string, actions: { rematch(): void; lobby(): void; leave(): void }, mph = false): ResultsView {
+  useMph = mph;
   const s = el('div', 'screen results-screen');
   const p = el('div', 'panel results-panel');
   p.id = 'results';
@@ -58,12 +65,29 @@ export function buildResults(st: RoomView, myId: string, actions: { rematch(): v
   const sub = el('div', 'results-sub', `${MODE_LABELS[mode]} · ${getTrackDef(st.settings.track).name}${mode === 'circuit' ? ` · ${st.settings.laps} laps` : ''}`);
   const banner = el('div', 'results-banner');
   const table = el('table', 'results-table');
-  p.append(title, sub, banner, table);
+  const xpBox = el('div', 'xp-box');
+  xpBox.id = 'xp-box';
+  xpBox.style.display = 'none';
+  p.append(title, sub, banner, table, xpBox);
+  const showXp = (x: XpSummary) => {
+    xpBox.style.display = '';
+    xpBox.innerHTML = '';
+    const head = el('div', 'xp-head');
+    head.append(el('b', 'xp-total', `+${x.award.total} XP`), el('span', 'xp-lines muted', x.award.lines.map((l) => `${l.label} +${l.xp}`).join(' · ')));
+    const bar = el('div', 'xp-bar');
+    const fill = el('div', 'xp-fill');
+    fill.style.width = `${Math.round((x.xpInLevel / x.levelXp) * 100)}%`;
+    bar.append(fill);
+    const lvl = el('div', `xp-level${x.levelUp ? ' up' : ''}`, x.levelUp ? `LEVEL UP!  Level ${x.level}` : `Level ${x.level}`);
+    xpBox.append(head, lvl, bar);
+    if (x.unlocked.length) xpBox.append(el('div', 'xp-unlock', `Unlocked: ${x.unlocked.map((f) => f[0].toUpperCase() + f.slice(1)).join(', ')} paint finish`));
+    if (x.records.length) xpBox.append(el('div', 'xp-record', `New record: ${x.records.join(' · ')}`));
+  };
   const cols = columns(mode);
   const refresh = (st2: RoomView) => {
     const rows = sortedRacers(st2);
     const me = st2.players.get(myId);
-    banner.textContent = me ? (me.pos === 1 ? 'YOU WIN!' : `YOU FINISHED P${me.pos}`) : '';
+    banner.textContent = me && !me.spectator ? (me.dnf ? 'DID NOT FINISH' : me.pos === 1 ? 'YOU WIN!' : `YOU FINISHED P${me.pos}`) : 'SPECTATED';
     banner.className = `results-banner ${me?.pos === 1 ? 'win' : ''}`;
     table.innerHTML = '';
     const hdr = el('tr');
@@ -90,5 +114,5 @@ export function buildResults(st: RoomView, myId: string, actions: { rematch(): v
   act.append(lv);
   p.append(act);
   s.append(p);
-  return { root: s, refresh };
+  return { root: s, refresh, showXp };
 }

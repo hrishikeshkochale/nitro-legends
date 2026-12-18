@@ -12,6 +12,7 @@ import { RemoteCars } from './remoteCars';
 import { ModeRules } from './modeRules';
 import { RoomSettings } from '../../../shared/lobby';
 import { DriverTags } from './driverTags';
+import { SpectatorView } from './spectator';
 
 export class NetRace {
   readonly remotes: RemoteCars;
@@ -26,6 +27,8 @@ export class NetRace {
   private loadedSent = false;
   private framesRendered = 0;
   readonly tags: DriverTags;
+  /** Set when we joined mid-race: watch instead of drive. */
+  readonly spectator: SpectatorView | null;
 
   constructor(readonly net: Net, readonly session: RaceSession, state: RoomView) {
     this.raceSeq = state.raceSeq;
@@ -43,6 +46,7 @@ export class NetRace {
     session.onFixedStep.push((dt) => this.fixedStep(dt));
     session.onDriftEvent.push((e) => { if (e.type === 'bank' && e.points > 2000) net.send(MSG.driftEvent, { type: 'bank', points: e.points }); });
     this.syncPlayers(state);
+    this.spectator = state.players.get(net.id)?.spectator ? new SpectatorView(session, this.remotes) : null;
   }
 
   private get state(): RoomView | null { return this.net.state; }
@@ -134,6 +138,7 @@ export class NetRace {
     const toGo = st.raceStart > 0 ? st.raceStart - now : Number.POSITIVE_INFINITY;
     this.rules.go = toGo <= 0;
     s.scene.signal(st.raceStart > 0 ? toGo : null);
+    if (this.spectator) { this.updateSpectator(st, now, toGo, dt); return; }
     this.rules.update(now, st.raceDeadline);
     if (toGo > 0) {
       s.controlsEnabled = this.rules.stagedControls;
@@ -202,6 +207,26 @@ export class NetRace {
       ...(drift ? { driftScore: s.drift.total, driftCombo: s.drift.combo, driftLive: s.drift.live, timeLeftMs: Math.max(0, st.raceDeadline - now) } : {}),
     });
     s.hud.drawMap(s.minimapDots());
+    this.updateBoard(st);
+  }
+
+  private updateBoard(st: RoomView): void {
+    const rows = this.racers(st).sort((a, b) => a.pos - b.pos).map((p) => ({
+      pos: p.pos, name: p.name, color: p.paint, ping: p.ping, me: p.id === this.net.id, bot: p.bot, away: !p.connected,
+    }));
+    this.session.hud.setBoard(rows);
+  }
+
+  private updateSpectator(st: RoomView, now: number, toGo: number, dt: number): void {
+    const s = this.session;
+    this.spectator!.update(st, now);
+    if (toGo > 0) s.hud.setCountdown(st.raceStart && toGo <= MODES.countdownSec * 1000 ? String(Math.ceil(toGo / 1000)) : '', 'big');
+    else s.hud.setCountdown('');
+    this.remotes.update(now, dt);
+    this.tags.watch(st, now, st.raceStart > 0 && now >= st.raceStart && st.phase !== 'results');
+    this.tags.update(st, this.remotes, s.gfx.camera, now);
+    s.hud.drawMap(s.minimapDots());
+    this.updateBoard(st);
   }
 
   debugInfo(): Record<string, unknown> {
@@ -209,7 +234,7 @@ export class NetRace {
     const remotes = [...this.remotes.cars.values()].map((rc) => ({ id: rc.id, visible: rc.visible, x: rc.entity.position.x, z: rc.entity.position.z, speedKmh: toKmh(rc.entity.vis.speed), buffered: rc.track.buf.snaps.length, delay: Math.round(rc.track.buf.delay) }));
     const positions: Record<string, number> = {};
     st?.players.forEach((p, id) => { positions[id] = p.pos; });
-    return { id: this.net.id, phase: st?.phase, remotes, positions, ping: Math.round(this.net.clock.rtt) };
+    return { id: this.net.id, phase: st?.phase, remotes, positions, ping: Math.round(this.net.clock.rtt), spectating: !!this.spectator };
   }
 
   dispose(): void {
@@ -218,5 +243,6 @@ export class NetRace {
     this.net.onDriftEvent = null;
     this.remotes.dispose();
     this.tags.dispose();
+    this.spectator?.dispose();
   }
 }

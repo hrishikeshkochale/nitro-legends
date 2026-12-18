@@ -15,6 +15,7 @@ export const NET = {
   roomCodeAlphabet: 'ABCDEFGHJKMNPQRSTUVWXYZ23456789',
   maxPlayers: 8,
   reconnectWindowSec: 30,
+  reconnectRetryMs: 1500, // client retry interval while the connection is down
   chatMaxLength: 140,
   chatHistory: 40,
   nameMaxLength: 16,

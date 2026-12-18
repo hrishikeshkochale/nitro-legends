@@ -32,13 +32,18 @@ if (clientDir && process.env.SERVE_CLIENT !== '0') {
 
 const port = Number(process.env.PORT ?? NET.serverPort);
 const httpServer = createServer(app);
-const gameServer = new Server({ transport: new WebSocketTransport({ server: httpServer, pingInterval: 5000, pingMaxRetries: 4 }) });
+const gameServer = new Server({ gracefullyShutdown: false, transport: new WebSocketTransport({ server: httpServer, pingInterval: 5000, pingMaxRetries: 4 }) });
 gameServer.define('race', RaceRoom);
 
 await initPhysics();
 await gameServer.listen(port);
 console.log(`[server] Nitro Legends listening on :${port}${clientDir && process.env.SERVE_CLIENT !== '0' ? ` (serving client from ${clientDir})` : ''}`);
 
-const shutdown = () => { void gameServer.gracefullyShutdown(true).catch(() => process.exit(0)); };
+let stopping = false;
+const shutdown = () => {
+  if (stopping) return; // tsx watch / concurrently may deliver both SIGINT and SIGTERM
+  stopping = true;
+  void gameServer.gracefullyShutdown(true).catch(() => process.exit(0));
+};
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);

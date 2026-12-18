@@ -48,5 +48,8 @@ export class AdaptiveQuality {
     this.apply(next);
   }
 
+  /** The user picked a preset (manual) or auto again. */
+  set(q: QualityName, enabled: boolean): void { this.current = q; this.enabled = enabled; this.reset(); }
+
   reset(): void { this.t = 0; this.frames = 0; this.grace = GPU_DETECT.adaptiveGraceSec; }
 }
