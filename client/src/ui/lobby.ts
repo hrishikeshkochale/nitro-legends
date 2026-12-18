@@ -165,9 +165,13 @@ export class LobbyScreen {
       laps.id = 'laps-select';
       grid.append(field('Laps', laps));
     } else if (s.mode === 'drag') {
-      grid.append(field('Distance', select([{ value: 'quarter', label: '1/4 mile' }, { value: 'half', label: '1/2 mile' }], s.drag, (v) => this.a.settings({ drag: v }))));
+      const dist = select([{ value: 'quarter', label: '1/4 mile' }, { value: 'half', label: '1/2 mile' }], s.drag, (v) => this.a.settings({ drag: v }));
+      dist.id = 'drag-select';
+      grid.append(field('Distance', dist));
     } else if (s.mode === 'drift') {
-      grid.append(field('Time', select(LOBBY.driftTimes.map((t) => ({ value: String(t), label: `${t / 60} min` })), String(s.driftTime), (v) => this.a.settings({ driftTime: Number(v) }))));
+      const time = select(LOBBY.driftTimes.map((t) => ({ value: String(t), label: `${t / 60} min` })), String(s.driftTime), (v) => this.a.settings({ driftTime: Number(v) }));
+      time.id = 'drift-time-select';
+      grid.append(field('Time', time));
     }
     grid.append(field('Collisions', select([{ value: 'on', label: 'On' }, { value: 'off', label: 'Ghost' }], s.collisions ? 'on' : 'off', (v) => this.a.settings({ collisions: v === 'on' }))));
     for (const sel of grid.querySelectorAll('select')) (sel as HTMLSelectElement).disabled = dis;

@@ -17,7 +17,7 @@ export class RaceRunner {
   private readonly net = new Map<string, RacerNet>();
   firstFinishAt = 0;
 
-  constructor(readonly settings: RoomSettings, readonly startAt: number) {
+  constructor(readonly settings: RoomSettings, public startAt: number) {
     this.track = getTrack(settings.track);
     this.tracker = new RaceTracker(this.track, {
       mode: settings.mode, laps: settings.laps, dragDistance: MODES.drag.distances[settings.drag],

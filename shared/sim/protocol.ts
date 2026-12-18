@@ -19,6 +19,8 @@ export const MSG = {
   rematch: 'rematch',
   kick: 'kick',
   toast: 'toast',
+  loaded: 'loaded', // client -> server: race scene built, ready for the countdown
+  stats: 'stats', // client -> server: mode stats for the results screen
 } as const;
 
 export const SNAP_FLAGS = { nitro: 1, drift: 2, brake: 4, reverse: 8, handbrake: 16, reset: 32, air: 64 } as const;

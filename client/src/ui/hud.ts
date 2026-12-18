@@ -1,5 +1,5 @@
 // In-race HUD: speedometer, tach, nitro, position, lap, timer, minimap, popups, countdown.
-import { UI } from '../../../shared/config';
+import { MODES, UI } from '../../../shared/config';
 import { Track } from '../../../shared/tracks/track';
 import { el } from './dom';
 
@@ -23,6 +23,7 @@ export interface HudData {
   driftCombo?: number;
   driftLive?: number;
   timeLeftMs?: number;
+  launchRpm?: number; // drag: staged rev level 0..1 (shows the launch meter)
 }
 
 export interface MinimapDot { x: number; z: number; color: string; self: boolean }
@@ -49,6 +50,8 @@ export class Hud {
   private wrong: HTMLElement;
   private popups: HTMLElement;
   private drift: HTMLElement;
+  private launch: HTMLElement;
+  private launchNeedle: HTMLElement;
   private shift: HTMLElement;
   private map: HTMLCanvasElement;
   private mapBg: HTMLCanvasElement | null = null;
@@ -95,7 +98,15 @@ export class Hud {
     this.wrong = el('div', 'wrong-way', 'WRONG WAY');
     this.popups = el('div', 'popups');
     this.drift = el('div', 'drift-panel');
-    this.root.append(tl, br, this.map, this.ping, this.countdown, this.wrong, this.popups, this.drift);
+    this.launch = el('div', 'launch-meter');
+    const zone = el('div', 'launch-zone');
+    zone.style.left = `${MODES.drag.launchGreenLow * 100}%`;
+    zone.style.width = `${(MODES.drag.launchGreenHigh - MODES.drag.launchGreenLow) * 100}%`;
+    this.launchNeedle = el('div', 'launch-needle');
+    const track = el('div', 'launch-track');
+    track.append(zone, this.launchNeedle);
+    this.launch.append(el('div', 'launch-label', 'LAUNCH CONTROL — hold the revs in the green'), track);
+    this.root.append(tl, br, this.map, this.ping, this.countdown, this.wrong, this.popups, this.drift, this.launch);
     parent.append(this.root);
   }
 
@@ -167,6 +178,12 @@ export class Hud {
       this.drift.innerHTML = `<div class="ds">${Math.round(d.driftScore).toLocaleString()}</div>` +
         (d.driftLive ? `<div class="dl">+${Math.round(d.driftLive).toLocaleString()} <b>x${(d.driftCombo ?? 1).toFixed(1)}</b></div>` : '');
     } else this.drift.style.display = 'none';
+    if (d.launchRpm !== undefined) {
+      this.launch.style.display = 'block';
+      this.launchNeedle.style.left = `${Math.min(1, d.launchRpm) * 100}%`;
+      const g = d.launchRpm >= MODES.drag.launchGreenLow && d.launchRpm <= MODES.drag.launchGreenHigh;
+      this.launchNeedle.classList.toggle('good', g);
+    } else this.launch.style.display = 'none';
   }
 
   setCountdown(text: string, cls = ''): void {

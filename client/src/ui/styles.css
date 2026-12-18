@@ -135,7 +135,14 @@ label.lbl { font-size: 12px; letter-spacing: 2px; color: var(--muted); text-tran
 .nametags .nametag { left: 0; top: 0; }
 
 /* ---------- Results ---------- */
-.results-panel { width: min(760px, 94vw); }
+.results-panel { width: min(640px, 56vw); max-height: 92vh; overflow-y: auto; }
+.results-sub { color: var(--muted); letter-spacing: 2px; font-size: 13px; text-transform: uppercase; margin: -8px 0 10px; }
+.results-banner { font-size: 26px; font-weight: 900; font-style: italic; color: var(--accent); margin-bottom: 10px; }
+.results-banner.win { color: var(--gold); text-shadow: 0 0 24px rgba(255, 204, 51, 0.6); }
+.results-table td.pos.p1 { color: var(--gold); }
+.results-table td.pos.p2 { color: #cfd6e6; }
+.results-table td.pos.p3 { color: #d68a4a; }
+.results-table td.name { font-weight: 800; }
 .results-title { margin: 0 0 14px; font-size: 40px; font-style: italic; font-weight: 900; letter-spacing: 2px; color: var(--gold); }
 .results-table { width: 100%; border-collapse: collapse; font-size: 16px; }
 .results-table th { text-align: left; font-size: 11px; letter-spacing: 2px; color: var(--muted); padding: 6px 8px; text-transform: uppercase; }
@@ -144,4 +151,12 @@ label.lbl { font-size: 12px; letter-spacing: 2px; color: var(--muted); text-tran
 .results-table td.pos { font-weight: 900; font-size: 20px; font-style: italic; width: 40px; }
 .results-table td.num { font-variant-numeric: tabular-nums; }
 .results-actions { margin-top: 18px; }
-.results-screen { background: rgba(3, 4, 10, 0.55); }
+.results-screen { background: linear-gradient(90deg, rgba(3, 4, 10, 0.7), rgba(3, 4, 10, 0) 60%); align-items: flex-start; padding-left: 3vw; }
+.results-table { font-size: 14px; }
+.results-table td { padding: 8px 6px; }
+.launch-meter { position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%); width: 420px; display: none; text-align: center; }
+.launch-label { font-size: 13px; font-weight: 800; letter-spacing: 2px; color: var(--muted); margin-bottom: 8px; }
+.launch-track { position: relative; height: 22px; border-radius: 11px; background: linear-gradient(90deg, rgba(255,255,255,0.08), rgba(255,60,80,0.35)); border: 1px solid var(--line); overflow: hidden; }
+.launch-zone { position: absolute; top: 0; bottom: 0; background: rgba(61, 255, 110, 0.45); box-shadow: 0 0 16px rgba(61, 255, 110, 0.6) inset; }
+.launch-needle { position: absolute; top: -2px; bottom: -2px; width: 6px; margin-left: -3px; background: #fff; border-radius: 3px; box-shadow: 0 0 10px #fff; }
+.launch-needle.good { background: #3dff6e; box-shadow: 0 0 14px #3dff6e; }

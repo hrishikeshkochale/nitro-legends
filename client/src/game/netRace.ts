@@ -10,9 +10,12 @@ import { fmtTime } from '../ui/hud';
 import { el } from '../ui/dom';
 import { RaceSession } from './raceSession';
 import { RemoteCars } from './remoteCars';
+import { ModeRules } from './modeRules';
+import { RoomSettings } from '../../../shared/lobby';
 
 export class NetRace {
   readonly remotes: RemoteCars;
+  readonly rules: ModeRules;
   readonly raceSeq: number;
   private sendAcc = 0;
   private lastResets = 0;
@@ -20,12 +23,17 @@ export class NetRace {
   private goShownAt = 0;
   private wrongTimer = 0;
   private nearMissCd = 0;
+  private loadedSent = false;
+  private framesRendered = 0;
   private tags = new Map<string, HTMLElement>();
   private tagLayer: HTMLElement;
 
   constructor(readonly net: Net, readonly session: RaceSession, state: RoomView) {
     this.raceSeq = state.raceSeq;
     this.remotes = new RemoteCars(session, state.settings.collisions);
+    const st = state.settings;
+    const settings: RoomSettings = { mode: st.mode, track: st.track, laps: st.laps, bots: st.bots, drag: st.drag, driftTime: st.driftTime, collisions: st.collisions };
+    this.rules = new ModeRules(session, net, settings, this.remotes);
     this.lastResets = session.vehicle.resets;
     session.controlsEnabled = false;
     session.frozen = true;
@@ -77,9 +85,10 @@ export class NetRace {
     } else if (e.type === 'finish') {
       if (mine) {
         this.finishedLocal = true;
+        this.rules.onFinish();
         const pos = st?.players.get(this.net.id)?.pos ?? 0;
         hud.popup(`FINISHED  P${pos}`, 'green');
-        this.session.enableAutopilot(true);
+        if (st?.settings.mode !== 'drag') this.session.enableAutopilot(true);
       } else hud.popup(`${this.name(String(e.id))} finished`, '');
     }
   }
@@ -119,11 +128,15 @@ export class NetRace {
     const now = this.net.clock.now();
     const s = this.session;
     // countdown / start
-    const toGo = st.raceStart - now;
+    if (!this.loadedSent && ++this.framesRendered >= 3) { this.loadedSent = true; this.net.send(MSG.loaded, this.raceSeq); }
+    const toGo = st.raceStart > 0 ? st.raceStart - now : Number.POSITIVE_INFINITY;
+    this.rules.go = toGo <= 0;
+    this.rules.update(now, st.raceDeadline);
     if (toGo > 0) {
-      s.controlsEnabled = false;
+      s.controlsEnabled = this.rules.stagedControls;
       s.frozen = true;
-      s.hud.setCountdown(toGo <= MODES.countdownSec * 1000 ? String(Math.ceil(toGo / 1000)) : '', 'big');
+      if (!st.raceStart) s.hud.setCountdown('WAITING FOR RACERS…', 'small');
+      else s.hud.setCountdown(toGo <= MODES.countdownSec * 1000 ? String(Math.ceil(toGo / 1000)) : '', 'big');
     } else if (!this.goShownAt) {
       this.goShownAt = now;
       s.controlsEnabled = true;
@@ -181,6 +194,7 @@ export class NetRace {
       timeMs: me?.finished ? me.finishTime : racing ? now - st.raceStart : 0,
       bestLapMs: me?.bestLap ?? 0, ping: Math.round(this.net.clock.rtt), wrongWay: this.wrongTimer > MODES.wrongWayTime,
       mode: st.settings.mode,
+      ...this.rules.hudExtras(),
       ...(drift ? { driftScore: s.drift.total, driftCombo: s.drift.combo, driftLive: s.drift.live, timeLeftMs: Math.max(0, st.raceDeadline - now) } : {}),
     });
     s.hud.drawMap(s.minimapDots());

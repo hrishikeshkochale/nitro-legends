@@ -3,7 +3,7 @@ import { Client, Room, matchMaker } from '@colyseus/core';
 import { LOBBY, MODES, NET } from '../../shared/config';
 import { getCar } from '../../shared/cars';
 import {
-  DEFAULT_SETTINGS, RoomSettings, sanitizeCar, sanitizeChat, sanitizeColor, sanitizeFinish, sanitizeName, sanitizeSettings,
+  DEFAULT_SETTINGS, RoomSettings, sanitizeCar, sanitizeStats, sanitizeChat, sanitizeColor, sanitizeFinish, sanitizeName, sanitizeSettings,
 } from '../../shared/lobby';
 import { MSG, makeRoomCode, unpackSnap } from '../../shared/sim/protocol';
 import { serverNow } from '../clock';
@@ -19,6 +19,7 @@ export class RaceRoom extends Room<RoomState> {
   private joinCounter = 0;
   private lastChat = new Map<string, number>();
   private phaseTimer: { clear(): void } | null = null;
+  private loading = new Set<string>();
 
   async onCreate(): Promise<void> {
     let code = makeRoomCode();
@@ -78,6 +79,15 @@ export class RaceRoom extends Room<RoomState> {
       p.emoteAt = serverNow();
     });
     this.onMessage(MSG.snap, (c, m: unknown) => this.onSnap(c, m));
+    this.onMessage(MSG.loaded, (c, seq: unknown) => {
+      if (this.state.phase !== 'countdown' || seq !== this.state.raceSeq) return;
+      this.loading.delete(c.sessionId);
+      if (!this.loading.size) this.beginCountdown();
+    });
+    this.onMessage(MSG.stats, (c, m: unknown) => {
+      const p = this.state.players.get(c.sessionId);
+      if (p && !p.spectator && (this.state.phase === 'racing' || this.state.phase === 'results')) p.stats = JSON.stringify(sanitizeStats(m));
+    });
     this.onMessage(MSG.driftEvent, (c, m: unknown) => {
       if (this.state.phase === 'racing' && m && typeof m === 'object') this.broadcast(MSG.driftEvent, { ...(m as object), id: c.sessionId }, { except: c });
     });
@@ -115,6 +125,7 @@ export class RaceRoom extends Room<RoomState> {
     if (!p) return;
     this.state.players.delete(id);
     this.runner?.markDnf(id);
+    if (this.loading.delete(id) && !this.loading.size && this.state.phase === 'countdown') this.beginCountdown();
     this.pushChat('', '', `${p.name} left`, true);
     if (this.state.hostId === id) {
       const next = [...this.state.players.values()].filter((x) => !x.bot && x.connected).sort((a, b) => a.joinOrder - b.joinOrder)[0]
@@ -158,25 +169,39 @@ export class RaceRoom extends Room<RoomState> {
 
   private startCountdown(): void {
     const settings = this.settings();
-    const now = serverNow();
-    const start = now + MODES.countdownLeadMs + MODES.countdownSec * 1000;
-    this.runner = new RaceRunner(settings, start);
+    this.runner = new RaceRunner(settings, Number.MAX_SAFE_INTEGER);
     const racers = [...this.state.players.values()].filter((p) => p.connected || p.bot).sort((a, b) => a.joinOrder - b.joinOrder);
     racers.forEach((p, i) => {
       p.spectator = false;
       p.slot = i;
-      p.pos = i + 1; p.lap = 0; p.cp = 0; p.finished = false; p.finishTime = 0; p.bestLap = 0; p.lastLap = 0; p.dnf = false; p.score = 0;
+      p.pos = i + 1; p.lap = 0; p.cp = 0; p.finished = false; p.finishTime = 0; p.bestLap = 0; p.lastLap = 0; p.dnf = false; p.score = 0; p.stats = '';
       this.runner!.addRacer(p.id, p.carId, i);
     });
     for (const p of this.state.players.values()) if (!racers.includes(p)) p.spectator = true;
     this.state.raceSeq++;
+    this.state.countdownEnd = 0;
+    this.state.raceStart = 0;
+    this.state.raceDeadline = 0;
+    this.state.phase = 'countdown';
+    this.loading = new Set(racers.filter((p) => !p.bot && p.connected).map((p) => p.id));
+    this.phaseTimer?.clear();
+    const seq = this.state.raceSeq;
+    this.phaseTimer = this.clock.setTimeout(() => { if (this.state.raceSeq === seq && !this.state.raceStart) this.beginCountdown(); }, MODES.loadTimeoutMs);
+    this.lock();
+  }
+
+  /** Everyone has loaded (or the load timeout hit): start the synced 3-2-1. */
+  private beginCountdown(): void {
+    if (!this.runner || this.state.raceStart) return;
+    const now = serverNow();
+    const start = now + MODES.countdownLeadMs + MODES.countdownSec * 1000;
+    this.runner.startAt = start;
     this.state.countdownEnd = start;
     this.state.raceStart = start;
-    this.state.raceDeadline = settings.mode === 'drift' ? start + settings.driftTime * 1000 : 0;
-    this.state.phase = 'countdown';
+    this.state.raceDeadline = this.state.settings.mode === 'drift' ? start + this.state.settings.driftTime * 1000 : 0;
+    this.loading.clear();
     this.phaseTimer?.clear();
     this.phaseTimer = this.clock.setTimeout(() => { if (this.state.phase === 'countdown') this.state.phase = 'racing'; }, start - now);
-    this.lock();
   }
 
   private toLobby(): void {
@@ -218,8 +243,9 @@ export class RaceRoom extends Room<RoomState> {
     }
     if (this.state.phase !== 'racing') return;
     const deadline = this.state.raceDeadline;
-    if (r.allDone() || (deadline && now >= deadline)) {
-      if (this.state.settings.mode === 'drift') r.finishAllAt(now - r.startAt);
+    const grace = this.state.settings.mode === 'drift' ? MODES.drift.endGraceMs : 0;
+    if (r.allDone() || (deadline && now >= deadline + grace)) {
+      if (this.state.settings.mode === 'drift') r.finishAllAt(deadline - r.startAt);
       for (const p of this.state.players.values()) if (!p.spectator) r.markDnf(p.id);
       for (const row of r.standings()) {
         const p = this.state.players.get(row.id);

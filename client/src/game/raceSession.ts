@@ -17,6 +17,7 @@ import { TrackScene } from './trackScene';
 import { CarFx } from './carFx';
 import { SessionAudio } from './sessionAudio';
 import { DriftScorer, DriftEvent } from '../../../shared/drift';
+import { Podium, PodiumEntry } from '../render/podium';
 
 export interface SessionConfig {
   trackId: string;
@@ -52,6 +53,10 @@ export class RaceSession {
   onFixedStep: ((dt: number) => void)[] = [];
   onFrame: ((dt: number) => void)[] = [];
   inputFilter: ((inp: VehicleInput) => VehicleInput) | null = null;
+  /** Per fixed step input filter (mode rules) and post-step hooks. */
+  stepFilter: ((inp: VehicleInput, dt: number) => VehicleInput) | null = null;
+  onPostStep: ((dt: number) => void)[] = [];
+  podium: Podium | null = null;
 
   constructor(readonly gfx: Gfx, readonly input: Input, uiRoot: HTMLElement, readonly cfg: SessionConfig) {
     this.scene = new TrackScene(gfx, cfg.trackId);
@@ -71,15 +76,19 @@ export class RaceSession {
     this.local.capture();
   }
 
+  get autopilotOn(): boolean { return this.autopilot !== null; }
+
   enableAutopilot(on = true): void {
     this.autopilot = on ? new BotDriver(this.scene.track, { skill: 0.9, laneOffset: 0 }) : null;
   }
 
   private fixedStep(inp: VehicleInput, dt: number): void {
+    if (this.stepFilter) inp = this.stepFilter(inp, dt);
     this.vehicle.step(inp, dt);
     for (const h of this.onFixedStep) h(dt);
     this.pw.step();
     this.vehicle.postStep(dt);
+    for (const h of this.onPostStep) h(dt);
     this.local.capture();
     const v = this.vehicle;
     const ev = this.drift.update(dt, { drifting: v.drift.active, angleRad: v.drift.angle, speedMs: v.speed, wallHit: v.timeSinceWall === 0 && v.lastImpact > 0, tandem: this.tandem });
@@ -92,7 +101,32 @@ export class RaceSession {
     }
   }
 
+  /** Switch the view to the results podium (race keeps simulating hidden). */
+  showPodium(entries: PodiumEntry[]): void {
+    if (this.podium) return;
+    const g = this.scene.track.gridSlot(0);
+    this.podium = new Podium(this.gfx.scene, this.scene.env.envMap, new THREE.Vector3(g.p.x, g.p.y, g.p.z), entries);
+    this.scene.group.visible = false;
+    this.local.model.root.visible = false;
+    for (const o of this.others) o.model.root.visible = false;
+    this.fx.setVisible(false);
+    this.hud.show(false);
+    this.audio.muted = true;
+    this.gfx.speedFx.set(0, 0, 0, this.time);
+    this.gfx.camera.fov = 50;
+    this.gfx.camera.updateProjectionMatrix();
+  }
+
+  private updatePodium(dt: number): void {
+    this.time += dt;
+    this.podium!.update(dt, this.gfx.camera);
+    for (const o of this.others) o.model.root.visible = false;
+    this.scene.update(this.time, this.podium!.focus);
+    this.audio.update(dt, this.gfx.camera, 0, false, []);
+  }
+
   update(dt: number): void {
+    if (this.podium) { this.updatePodium(dt); return; }
     const c = this.input.poll();
     if (c.camera) this.cam.cycle();
     this.cam.lookBack = c.lookBack;
@@ -141,6 +175,7 @@ export class RaceSession {
   }
 
   dispose(): void {
+    this.podium?.dispose();
     this.fx.dispose();
     this.audio.dispose();
     this.hud.dispose();

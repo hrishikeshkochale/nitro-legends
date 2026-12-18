@@ -60,7 +60,7 @@ export interface PlayerView {
   id: string; name: string; carId: string; paint: string; finish: string; driver: string;
   ready: boolean; bot: boolean; connected: boolean; ping: number; slot: number; joinOrder: number;
   pos: number; lap: number; cp: number; finished: boolean; finishTime: number; bestLap: number; lastLap: number;
-  dnf: boolean; score: number; emote: string; emoteAt: number; level: number; spectator: boolean;
+  dnf: boolean; score: number; emote: string; emoteAt: number; level: number; spectator: boolean; stats: string;
 }
 export interface ChatView { from: string; name: string; text: string; t: number; system: boolean }
 export interface RoomView {
@@ -69,4 +69,29 @@ export interface RoomView {
   settings: RoomSettings;
   players: { forEach(cb: (p: PlayerView, id: string) => void): void; get(id: string): PlayerView | undefined; size: number };
   chat: { forEach(cb: (c: ChatView) => void): void; length: number };
+}
+
+/** Per-mode stats a client reports at the end of its run (shown on the results screen). */
+export interface RunStats {
+  topKmh?: number;
+  reactionMs?: number; zeroTo100Ms?: number; trapKmh?: number; etMs?: number; launch?: string; perfectShifts?: number; shifts?: number;
+  bestChain?: number; maxCombo?: number;
+}
+const STAT_NUM = ['topKmh', 'reactionMs', 'zeroTo100Ms', 'trapKmh', 'etMs', 'perfectShifts', 'shifts', 'bestChain', 'maxCombo'] as const;
+const LAUNCHES = ['perfect', 'good', 'wheelspin', 'bogged'];
+
+export function sanitizeStats(m: unknown): RunStats {
+  const out: RunStats = {};
+  if (!m || typeof m !== 'object') return out;
+  const o = m as Record<string, unknown>;
+  for (const k of STAT_NUM) {
+    const v = o[k];
+    if (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 1e9) out[k] = Math.round(v * 10) / 10;
+  }
+  if (typeof o.launch === 'string' && LAUNCHES.includes(o.launch)) out.launch = o.launch;
+  return out;
+}
+
+export function parseStats(s: string): RunStats {
+  try { return sanitizeStats(JSON.parse(s || '{}')); } catch { return {}; }
 }

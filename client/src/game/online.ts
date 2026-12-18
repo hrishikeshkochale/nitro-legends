@@ -6,7 +6,7 @@ import type { App } from '../app';
 import { Net, roomInfo } from '../net/net';
 import { PaintFinish } from '../render/paint';
 import { LobbyScreen } from '../ui/lobby';
-import { buildResults } from '../ui/results';
+import { buildResults, podiumLine, sortedRacers } from '../ui/results';
 import { loadProfile, saveProfile, StoredProfile } from './profile';
 import { NetRace } from './netRace';
 
@@ -15,6 +15,7 @@ export class Online {
   race: NetRace | null = null;
   private lobby: LobbyScreen | null = null;
   private resultsSeq = -1;
+  private results: { root: HTMLElement; refresh(st: RoomView): void } | null = null;
   private profile: StoredProfile = loadProfile();
   private leaving = false;
 
@@ -85,7 +86,7 @@ export class Online {
     if (st.phase === 'results' && this.resultsSeq !== st.raceSeq) {
       this.resultsSeq = st.raceSeq;
       this.showResults(st);
-    }
+    } else if (st.phase === 'results') this.results?.refresh(st);
   }
 
   private beginRace(st: RoomView): void {
@@ -101,14 +102,20 @@ export class Online {
   }
 
   private showResults(st: RoomView): void {
-    this.app.setScreen('results', buildResults(st, this.net.id, {
+    this.results = buildResults(st, this.net.id, {
       rematch: () => this.net.send(MSG.rematch),
       lobby: () => this.net.send(MSG.backToLobby),
       leave: () => void this.leave(),
-    }));
+    });
+    this.app.setScreen('results', this.results.root);
+    const mode = st.settings.mode;
+    this.race?.session.showPodium(sortedRacers(st).filter((p) => !p.dnf).slice(0, 3).map((p) => ({
+      place: p.pos, name: p.name, carId: p.carId, paint: p.paint, finish: p.finish, line: podiumLine(mode, p),
+    })));
   }
 
   private endRace(): void {
+    this.results = null;
     this.race?.dispose();
     this.race = null;
     this.app.endSession();

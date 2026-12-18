@@ -26,10 +26,10 @@
 - [x] Two-context e2e test
 
 ### 4. All four modes with scoring and the results screen
-- [ ] Sprint, Circuit (laps + best lap)
-- [ ] Drag (launch control, manual shifting, shift light, ratings, timed nitro, stats)
-- [ ] Drift (score, combo, tandem, time limit)
-- [ ] Results podium screen
+- [x] Sprint, Circuit (laps + best lap)
+- [x] Drag (launch control, manual shifting, shift light, ratings, timed nitro, stats)
+- [x] Drift (score, combo, tandem, time limit)
+- [x] Results podium screen
 
 ### 5. Full car roster, driver roster, custom driver creator, garage
 - [ ] 11 cars with normalized stats + distinct procedural models
@@ -75,11 +75,18 @@
 - Checkpoints are only credited if the car was seen on track within 45 m before each one, so teleports and corner cuts never count; race ordering uses progress capped at the next checkpoint.
 - Remote cars collide with the local car through kinematic physics proxies (own collision group, only collide with the local car); lobby "Collisions: Ghost" disables them.
 - When a player finishes, their car is taken over by the autopilot so it keeps cruising until results.
+- The server starts the 3-2-1 only after every racer reports its track is loaded (or after 12 s), so slow machines never miss the start or the drag launch window.
+- Drag launch control is a rev-holding minigame: holding throttle raises revs (0.85/s), releasing drops them; at GO the rev level rates the launch (green 62-78 % = Perfect: +18 % traction for 1.5 s; over = Wheelspin, too low = Bogged). Shift ratings use revs at the shift: 90-98 % Perfect (instant shift + 12 % power for 1.2 s), 82-90 % Good (+5 %), on the limiter > 0.12 s = Late (+0.12 s shift time), lower = Early. Nitro in drag is a single timed shot (2.6 s, cannot be feathered). Reaction time = GO until the car leaves the line.
+- Drift mode ends at the time limit; clients bank their running chain and the server waits 1.5 s for final scores. Tandem = both cars drifting within 14 m.
+- Per-mode run stats (top speed, drag stats, drift chain/combo) are reported by each client at the end of its run and validated/sanitised by the server; times, positions and scores remain server-authoritative.
+- Results show a 3D podium (top 3 cars on steps, labels, confetti, orbiting camera) built at the start grid while the track is hidden, beside the standings table.
 
 ## Known issues
+- The e2e autopilot does not drift yet, so the e2e drift race ends 0-0 (drift-capable bots come in M7).
 - Headless SwiftShader runs at 10-20 fps, which makes the measured ping/transit there 300-600 ms; real browsers are not affected.
 
 ## Verification log
+- 2026-12-18 M4: typecheck ✅, test ✅ (69 tests incl. drag rules: perfect run ET 8.06 s / trap 344 km/h, sloppy run 1.4 s slower; lobby validation), build ✅, dev ✅, e2e ✅ (4 specs, 0 console errors; two clients race Drag to the results podium, back to lobby, Drift (1 min) to results, rematch; screenshots m4-lobby-drag, m4-drag-launch-control, m4-drag-run, m4-results-drag, m4-results-drag-guest, m4-drift-hud, m4-results-drift). Perf sample: 29 frames/10 s SwiftShader, 74 draw calls.
 - 2026-12-18 M3: typecheck ✅, test ✅ (65 tests incl. race tracker + interpolation: 150 ms latency, 25 ms jitter, 2 % loss → max per-frame jump 1.5 m at 85 m/s, max jerk 0.06 m, max error 0.34 m), build ✅ (production server serves client on one port), dev ✅, e2e ✅ (3 specs, 0 console errors; two contexts create/join by code, chat, ready, start, both see a moving remote car, identical positions; screenshots m3-lobby-host, m3-join-by-link, m3-lobby-guest-ready, m3-countdown, m3-race-host, m3-race-guest). Perf sample: 29 frames/10 s SwiftShader, 74 draw calls.
 - 2026-12-18 M2: typecheck ✅, test ✅ (53 tests incl. feel checks: all bot laps clean, every car ≥98% top speed, drag order follows rating, drift held 4.3 s at 25-50°, RWD ≈2.5× AWD drift time, nitro +40% acceleration, drift/slipstream refill), build ✅, dev ✅, e2e ✅ (2 specs, 0 console errors; screenshots m2-drift-smoke, m2-nitro-boost, m2-autopilot-medium). Perf sample: 30 frames/10 s in SwiftShader, 74 draw calls.
 - 2026-12-18 M1: typecheck ✅, test ✅ (18 tests), build ✅, dev ✅ (client :5173 + server :2567), e2e ✅ (1 spec, 0 console errors; screenshots m1-main-menu, m1-test-drive-chase-cam). Sim: every car reaches ≥97% of top speed; bot laps complete on all circuits with 0 resets.

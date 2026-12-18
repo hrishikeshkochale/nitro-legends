@@ -80,6 +80,12 @@ export class CarFx {
     this.skids.update(dt);
   }
 
+  setVisible(v: boolean): void {
+    this.smoke.mesh.visible = v;
+    this.sparks.mesh.visible = v;
+    this.skids.mesh.visible = v;
+  }
+
   dispose(): void {
     this.gfx.scene.remove(this.smoke.mesh, this.sparks.mesh, this.skids.mesh);
     this.smoke.dispose();

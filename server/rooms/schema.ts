@@ -6,13 +6,13 @@ export class PlayerState extends Schema {
   id = ''; name = ''; carId = ''; paint = '#d81e2a'; finish = 'gloss'; driver = '';
   ready = false; bot = false; connected = true; ping = 0; slot = 0; joinOrder = 0;
   pos = 0; lap = 0; cp = 0; finished = false; finishTime = 0; bestLap = 0; lastLap = 0;
-  dnf = false; score = 0; emote = ''; emoteAt = 0; level = 1; spectator = false;
+  dnf = false; score = 0; emote = ''; emoteAt = 0; level = 1; spectator = false; stats = '';
 }
 defineTypes(PlayerState, {
   id: 'string', name: 'string', carId: 'string', paint: 'string', finish: 'string', driver: 'string',
   ready: 'boolean', bot: 'boolean', connected: 'boolean', ping: 'number', slot: 'number', joinOrder: 'number',
   pos: 'number', lap: 'number', cp: 'number', finished: 'boolean', finishTime: 'number', bestLap: 'number', lastLap: 'number',
-  dnf: 'boolean', score: 'number', emote: 'string', emoteAt: 'number', level: 'number', spectator: 'boolean',
+  dnf: 'boolean', score: 'number', emote: 'string', emoteAt: 'number', level: 'number', spectator: 'boolean', stats: 'string',
 });
 
 export class SettingsState extends Schema {
