@@ -8,6 +8,13 @@ export const UI = {
   catchphraseCooldownMs: 5000,
   tagHeight: 1.6,
 } as const;
+export const INPUT = {
+  driftKeys: ['KeyX'] as readonly string[], // the only keys that drift (handbrake)
+  padDeadzone: 0.2, // stick travel ignored around centre
+  padWakeAxis: 0.5, // a controller is only used after its stick moves this far from rest...
+  padWakeButton: 0.5, // ...or a button is pressed this far
+  toastMs: 3500,
+} as const;
 export const PROGRESSION = {
   xpPerRace: 100,
   xpPerWin: 150,

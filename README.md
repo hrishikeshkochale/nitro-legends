@@ -54,8 +54,8 @@ Useful URL options:
 | Action | Keyboard | Gamepad (standard layout) |
 | --- | --- | --- |
 | Steer | A / D or ← / → | Left stick |
-| Throttle / brake & reverse | W / S or ↑ / ↓ | RT / LT |
-| Handbrake (start a drift) | Space | A or RB |
+| Throttle / brake & reverse | W / S or ↑ / ↓ (Space also brakes) | RT / LT |
+| Drift (handbrake) | X | A or RB |
 | Nitro | Shift | B or X |
 | Shift up / down (Drag mode) | E / Q | D-pad up / LB (or D-pad down) |
 | Change camera (chase, far, hood, bumper) | C | Y |
@@ -63,10 +63,10 @@ Useful URL options:
 | Reset car to the track | R | Back / View |
 | Pause menu (resume, settings, leave) | Esc | Start / Menu |
 
-The gamepad rumbles on nitro, impacts and scrapes; you can turn this off in Settings. When spectating, ← / → switch between racers.
+A connected controller is only used after you press one of its buttons or move its stick; a message then shows its name. The gamepad rumbles on nitro, impacts and scrapes; you can turn this off in Settings. When spectating, ← / → switch between racers.
 
 **Driving tips**
-- To drift, tap the handbrake (or brake while turning), countersteer to hold the angle, and use the throttle to control it. Drifting fills nitro, and so do slipstreaming, near misses and air time.
+- Cars only drift when you hold **X** while turning. Countersteer to hold the angle and use the throttle to control it; let go of the throttle or countersteer hard to straighten up. Without X the cars stay on grip. Drifting fills nitro, and so do slipstreaming, near misses and air time.
 - Rear-wheel-drive cars drift more easily. All-wheel-drive cars grip harder.
 
 ## Game modes

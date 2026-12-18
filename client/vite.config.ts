@@ -25,6 +25,7 @@ function nitroAssets(): Plugin {
 export default defineConfig({
   root,
   plugins: [nitroAssets()],
+  define: { __BUILD_ID__: JSON.stringify(new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC') },
   publicDir: 'public',
   server: {
     port: 5173,

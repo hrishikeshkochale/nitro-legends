@@ -15,11 +15,12 @@ export interface DriftState {
   velHeading: number;
   velRate: number;
   duration: number;
+  dir: number; // +1 / -1: which way the car is drifting (nose left / right of travel)
   started: boolean; // true on the step a drift begins
 }
 
 export function createDriftState(): DriftState {
-  return { active: false, angle: 0, rearGripMul: 1, yawDelta: 0, exitTimer: 0, brakeHeld: 0, tapSteer: 0, tapWindow: 0, velHeading: 0, velRate: 0, duration: 0, started: false };
+  return { active: false, angle: 0, rearGripMul: 1, yawDelta: 0, exitTimer: 0, brakeHeld: 0, tapSteer: 0, tapWindow: 0, velHeading: 0, velRate: 0, duration: 0, dir: 0, started: false };
 }
 
 export function updateDrift(st: DriftState, veh: Vehicle, input: VehicleInput, beta: number, dt: number): void {
@@ -60,6 +61,8 @@ export function updateDrift(st: DriftState, veh: Vehicle, input: VehicleInput, b
       st.duration = 0;
       st.exitTimer = 0;
       st.tapWindow = 0;
+      // the drift goes the way the player steers; a tiny opposite slip at the moment of entry must not flip it
+      st.dir = input.steer !== 0 ? -Math.sign(input.steer) : Math.sign(beta) || 1;
       if (kick && Math.abs(beta) < DRIFT.targetAngle * 0.6) st.yawDelta = -Math.sign(input.steer) * DRIFT.entryYawKick;
     }
   }
@@ -80,7 +83,9 @@ export function updateDrift(st: DriftState, veh: Vehicle, input: VehicleInput, b
   if (Math.abs(beta) < DRIFT.exitAngle && !input.handbrake) st.exitTimer += dt; else st.exitTimer = 0;
   if (st.exitTimer > DRIFT.exitHold) { st.active = false; st.rearGripMul = 1; return; }
 
-  const dir = beta !== 0 ? Math.sign(beta) : -Math.sign(input.steer || 1);
+  // switch sides only when the car is clearly sliding the other way (S-bend transitions)
+  if (Math.abs(beta) > DRIFT.dirSwitchAngle && Math.sign(beta) !== st.dir) st.dir = Math.sign(beta);
+  const dir = st.dir;
   const into = -input.steer * dir; // +1 steering into the drift, -1 full countersteer
   // lifting off (no handbrake) releases the drift: the controller straightens the car and rear grip comes back
   const lifted = input.throttle < DRIFT.liftThrottle && !input.handbrake;
@@ -90,11 +95,12 @@ export function updateDrift(st: DriftState, veh: Vehicle, input: VehicleInput, b
     DRIFT.minTargetAngle, DRIFT.maxTargetAngle,
   );
   const stat = veh.phys.driftStat - 5;
-  const gain = (rwd ? DRIFT.assistGainRWD : DRIFT.assistGainAWD) + stat * DRIFT.assistGainPerStat;
+  const spinning = Math.abs(beta) > DRIFT.spinGuardAngle;
+  const gain = ((rwd ? DRIFT.assistGainRWD : DRIFT.assistGainAWD) + stat * DRIFT.assistGainPerStat) * (spinning ? DRIFT.spinGuardGain : 1);
   const desiredBetaRate = gain * (dir * target - beta);
   const targetYaw = st.velRate + desiredBetaRate;
   const yaw = veh.body.angvel().y;
-  const maxDw = DRIFT.maxAssistYawAccel * dt * (rwd ? 1 : 0.7);
+  const maxDw = DRIFT.maxAssistYawAccel * dt * (rwd || spinning ? 1 : 0.7);
   st.yawDelta += clamp(targetYaw - yaw, -maxDw, maxDw);
   const driftGrip = clamp((rwd ? DRIFT.rearGripRWD : DRIFT.rearGripAWD) - stat * DRIFT.driftStatGripPerPoint, 0.3, 1);
   if (lifted || target < DRIFT.exitAngle) st.rearGripMul = Math.min(1, st.rearGripMul + DRIFT.recoverRate * dt);

@@ -114,6 +114,7 @@ export const DRIFT = {
   rearGripAWD: 0.82,
   driftStatGripPerPoint: 0.018, // reduces rear grip with drift stat
   slipEntry: false, // true = a big enough slide with throttle starts a drift by itself (off: only handbrake / brake-tap)
+  dirSwitchAngle: 0.06, // rad of slip the other way before a drift changes sides
   enterAngle: 0.17, // rad slip (body vs velocity) to register drift state when slipEntry is on
   exitAngle: 0.14, // rad, drift ends below this for exitHold seconds
   exitHold: 0.2,
@@ -135,6 +136,8 @@ export const DRIFT = {
   assistGainAWD: 1.9,
   assistGainPerStat: 0.12,
   maxAssistYawAccel: 14, // rad/s^2
+  spinGuardAngle: 0.95, // rad (~55 deg): past this the drift assist pulls back hard so a drift never becomes a spin
+  spinGuardGain: 3, // gain multiplier beyond spinGuardAngle (also lifts the AWD yaw limit)
   liftThrottle: 0.15, // below this throttle (no handbrake) the drift is released
   recoverRate: 2.5, // 1/s, rear grip returns to normal while recovering
   momentumKeep: 0.75, // fraction of lateral tyre drag returned along velocity

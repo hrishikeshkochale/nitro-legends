@@ -1,6 +1,7 @@
 // Top-level app: owns renderer, input, screens and the active race session.
 import { Gfx } from './render/gfx';
 import { Input } from './input/input';
+import { showToast } from './ui/toast';
 import { RaceSession, SessionConfig } from './game/raceSession';
 import { Online } from './game/online';
 import { loadProfile, saveProfile, StoredProfile, levelFor } from './game/profile';
@@ -48,6 +49,7 @@ export class App {
   paused = false;
 
   constructor(canvas: HTMLCanvasElement, ui: HTMLElement) {
+    this.input.onPadActive = (name) => showToast(`Controller in use: ${name.split('(')[0].trim() || 'gamepad'}`);
     this.ui = ui;
     const forced = this.params.get('quality') as QualityName | null;
     const setting = this.settings.quality;

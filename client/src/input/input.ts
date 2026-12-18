@@ -1,5 +1,6 @@
 // Keyboard + Gamepad input with rumble.
 import { VehicleInput } from '../../../shared/sim/vehicle';
+import { INPUT } from '../../../shared/config';
 
 export interface Controls extends VehicleInput {
   camera: boolean; // edge-triggered
@@ -11,7 +12,7 @@ export interface Controls extends VehicleInput {
 const STEER_KEYS_L = ['KeyA', 'ArrowLeft'];
 const STEER_KEYS_R = ['KeyD', 'ArrowRight'];
 const THROTTLE_KEYS = ['KeyW', 'ArrowUp'];
-const BRAKE_KEYS = ['KeyS', 'ArrowDown'];
+const BRAKE_KEYS = ['KeyS', 'ArrowDown', 'Space']; // Space is a plain brake: only X drifts
 
 export class Input {
   private keys = new Set<string>();
@@ -22,18 +23,24 @@ export class Input {
   private padIndex = -1;
   private padEdges = new Set<string>();
   private padPrev = new Set<string>();
+  /** A connected controller is ignored until it is really used (stick moved / button pressed), so an idle
+   *  or off-centre device can never steer the car or hold the drift button by itself. */
+  private padActive = false;
+  private padRest: number[] = [];
+  /** Called once when a controller starts being used. */
+  onPadActive: ((name: string) => void) | null = null;
 
   constructor() {
     window.addEventListener('keydown', (e) => {
       if ((e.target as HTMLElement)?.tagName === 'INPUT' || (e.target as HTMLElement)?.tagName === 'TEXTAREA') return;
       if (!this.keys.has(e.code)) this.pressed.add(e.code);
       this.keys.add(e.code);
-      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+      if (['Space', 'KeyX', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     });
     window.addEventListener('keyup', (e) => { this.keys.delete(e.code); });
     window.addEventListener('blur', () => this.keys.clear());
-    window.addEventListener('gamepadconnected', (e) => { this.padIndex = (e as GamepadEvent).gamepad.index; });
-    window.addEventListener('gamepaddisconnected', () => { this.padIndex = -1; });
+    window.addEventListener('gamepadconnected', (e) => { this.padIndex = (e as GamepadEvent).gamepad.index; this.padActive = false; this.padRest = []; });
+    window.addEventListener('gamepaddisconnected', () => { this.padIndex = -1; this.padActive = false; });
   }
 
   private any(codes: string[]): boolean { return codes.some((c) => this.keys.has(c)); }
@@ -44,18 +51,31 @@ export class Input {
     return navigator.getGamepads()[this.padIndex] ?? null;
   }
 
+  /** True once the controller has been used: a button pressed or the stick moved well away from its resting value. */
+  private wake(p: Gamepad): boolean {
+    if (this.padActive) return true;
+    if (this.padRest.length === 0) this.padRest = p.axes.slice(0, 2).map((a) => a ?? 0);
+    const moved = this.padRest.some((r, i) => Math.abs((p.axes[i] ?? 0) - r) > INPUT.padWakeAxis);
+    const pressed = p.buttons.some((b) => b.value > INPUT.padWakeButton);
+    if (moved || pressed) { this.padActive = true; this.onPadActive?.(p.id); }
+    return this.padActive;
+  }
+
   poll(): Controls {
-    const p = this.pad();
+    const raw = this.pad();
+    const p = raw && raw.mapping === 'standard' && this.wake(raw) ? raw : null;
     this.padEdges.clear();
     const now = new Set<string>();
     let steer = (this.any(STEER_KEYS_R) ? 1 : 0) - (this.any(STEER_KEYS_L) ? 1 : 0);
     let throttle = this.any(THROTTLE_KEYS) ? 1 : 0;
     let brake = this.any(BRAKE_KEYS) ? 1 : 0;
-    let handbrake = this.keys.has('Space');
+    let handbrake = this.any(INPUT.driftKeys as string[]);
     let nitro = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
     if (p) {
-      const ax = p.axes[0] ?? 0;
-      if (Math.abs(ax) > 0.12) steer = Math.sign(ax) * ((Math.abs(ax) - 0.12) / 0.88);
+      const ax = (p.axes[0] ?? 0) - (this.padRest[0] ?? 0); // measured from the stick's own resting point
+      const dz = INPUT.padDeadzone;
+      // keyboard steering always wins over the stick
+      if (steer === 0 && Math.abs(ax) > dz) steer = Math.sign(ax) * ((Math.abs(ax) - dz) / (1 - dz));
       throttle = Math.max(throttle, p.buttons[7]?.value ?? 0);
       brake = Math.max(brake, p.buttons[6]?.value ?? 0);
       handbrake = handbrake || !!p.buttons[0]?.pressed || !!p.buttons[5]?.pressed;
@@ -85,7 +105,7 @@ export class Input {
   rumbleOn = true;
 
   /** Name of the connected gamepad, or '' when none. */
-  get gamepadName(): string { return this.pad()?.id ?? ''; }
+  get gamepadName(): string { return this.padActive ? this.pad()?.id ?? '' : ''; }
 
   rumble(strong: number, weak: number, ms: number): void {
     if (!this.rumbleOn) return;
