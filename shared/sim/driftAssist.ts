@@ -52,7 +52,7 @@ export function updateDrift(st: DriftState, veh: Vehicle, input: VehicleInput, b
   if (!st.active && canDrift) {
     let kick = false;
     if (input.handbrake && Math.abs(input.steer) > 0.2) kick = true;
-    else if (st.tapWindow > 0 && speed < DRIFT.tapMaxSpeed && Math.abs(input.steer) > DRIFT.tapMinSteer && input.throttle > DRIFT.tapMinThrottle) kick = true;
+    else if (DRIFT.brakeTapEntry && st.tapWindow > 0 && speed < DRIFT.tapMaxSpeed && Math.abs(input.steer) > DRIFT.tapMinSteer && input.throttle > DRIFT.tapMinThrottle) kick = true;
     const slide = DRIFT.slipEntry && Math.abs(beta) > DRIFT.enterAngle && input.throttle > 0.2 && Math.abs(input.steer) > 0.1;
     if (kick || slide) {
       st.active = true;

@@ -89,7 +89,18 @@ export const VEHICLE = {
   airDampingAng: 2.2,
   groundUprightTorque: 2.5,
   steerAssistYaw: 0.45, // blends yaw rate toward steering target at low/mid speed
-  rearGripBias: 1.2, // rear lateral mu multiplier outside drifts (slight understeer = stable)
+  // Grip-mode assists (outside drifts)
+  steerSlipMargin: 1.4, // max steer = angle for a grip-limited turn + this x slipPeak (no front scrub at speed)
+  yawGripMargin: 1.05, // the steering assist never asks for more yaw than the tyres can hold (x grip limit)
+  lowSpeedYawBoost: 0.8, // rad/s extra yaw allowed at a crawl (hairpins pivot), fading to 0 at lowSpeedYawRef
+  lowSpeedYawRef: 25, // m/s
+  frictionCircleGrip: 0.35, // how much drive/brake force eats lateral grip in normal driving
+  frictionCircleDrift: 0.85, // same, while drifting or on the handbrake (throttle steers the slide)
+  gripAssistSpeed: [5, 12] as readonly [number, number], // m/s: rearGripBias and frictionCircleGrip fade in between these (at a crawl cars pivot free of walls)
+  frontSkidVisual: 0.5,
+  wheelspinSkidVisual: 0.35, // wheelspin smoke while rolling (traction control look); full smoke on launches
+  launchSmokeSpeed: 6, // m/s, below this wheelspin smokes fully // front-tyre scrub shows less smoke/skid than a rear slide
+  rearGripBias: 1.2, // rear lateral mu multiplier outside drifts, at speed (slight understeer = stable)
   stabilityAngle: 0.05, // rad of slide allowed before stability control catches it (outside drifts)
   stabilityGain: 8, // 1/s, how fast the slide beyond stabilityAngle is pulled back
   stabilityMaxYawAccel: 14, // rad/s^2
@@ -106,6 +117,7 @@ export const DRIFT = {
   enterAngle: 0.17, // rad slip (body vs velocity) to register drift state when slipEntry is on
   exitAngle: 0.14, // rad, drift ends below this for exitHold seconds
   exitHold: 0.2,
+  brakeTapEntry: false, // brake-tap drift entry (off: players brake while turning all the time; handbrake drifts)
   brakeTapMax: 0.2, // s, brake press shorter than this + steer starts a drift
   tapWindow: 0.25, // s after the tap in which steer + throttle must follow
   tapSteerDuring: 0.5, // steering needed while the brake is tapped

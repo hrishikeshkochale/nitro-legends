@@ -153,6 +153,7 @@ export class Vehicle {
     const sp = Math.pow(clamp(Math.abs(vF) / VEHICLE.steerSpeedRef, 0, 1), VEHICLE.steerSpeedCurve);
     let maxSteer = VEHICLE.maxSteerLow + (VEHICLE.maxSteerHigh - VEHICLE.maxSteerLow) * sp;
     if (this.drift.active) maxSteer += VEHICLE.driftSteerBonus;
+    else maxSteer = Math.min(maxSteer, this.gripSteerLimit(vF));
     this.steerAngle = this.steerInput * maxSteer;
 
     // ---- nitro
@@ -188,6 +189,9 @@ export class Vehicle {
     let tireSum = v3();
     const driftDriveShift = this.drift.active ? DRIFT.driveAlongVelocity : 0;
     const axleComp: number[] = [0, 0, 0, 0];
+    // high-speed grip assists fade out at a crawl so cars can still pivot free of walls
+    const [lo, hi] = VEHICLE.gripAssistSpeed;
+    const gripBlend = clamp((this.speed - lo) / (hi - lo), 0, 1);
     for (let i = 0; i < 4; i++) {
       const wh = this.wheels[i];
       const attach = add(pos, rotate(q, wh.local));
@@ -256,10 +260,12 @@ export class Vehicle {
       const a = Math.abs(alpha);
       const peak = VEHICLE.slipPeak;
       const shape = a < peak ? Math.sin((Math.PI / 2) * (a / peak)) : 1 - (1 - VEHICLE.slipFalloff) * clamp((a - peak) / (peak * 4), 0, 1);
-      let gripMul = wh.front ? 1 : this.drift.active ? rearGripMul : VEHICLE.rearGripBias;
+      let gripMul = wh.front ? 1 : this.drift.active ? rearGripMul : 1 + (VEHICLE.rearGripBias - 1) * gripBlend;
       if (handbrakeRear) gripMul = Math.min(gripMul, DRIFT.handbrakeRearGrip);
       const muLat = this.phys.muLat * gripMul;
-      const budget = Math.sqrt(Math.max(0, 1 - 0.85 * (fx / (maxFx || 1)) ** 2));
+      const gripCircle = VEHICLE.frictionCircleDrift + (VEHICLE.frictionCircleGrip - VEHICLE.frictionCircleDrift) * gripBlend;
+      const circle = this.drift.active || handbrakeRear ? VEHICLE.frictionCircleDrift : gripCircle;
+      const budget = Math.sqrt(Math.max(0, 1 - circle * (fx / (maxFx || 1)) ** 2));
       let fy = -Math.sign(vLat) * muLat * f * shape * budget;
       const maxLatStop = (Math.abs(vLat) * cornerMass) / dt;
       fy = clamp(fy, -maxLatStop, maxLatStop);
@@ -271,8 +277,9 @@ export class Vehicle {
 
       // visuals
       wh.spin += (vLong / R) * dt * (spin > 0.2 ? 1.6 : 1) * (handbrakeRear ? 0 : 1);
-      const slide = clamp((a - peak) / 0.35, 0, 1) * clamp(this.speed / 8, 0, 1);
-      wh.skid = clamp(Math.max(slide, spin * 0.8, handbrakeRear && Math.abs(vLong) > 3 ? 0.8 : 0), 0, 1);
+      const slide = clamp((a - peak) / 0.35, 0, 1) * clamp(this.speed / 8, 0, 1) * (wh.front ? VEHICLE.frontSkidVisual : 1);
+      const spinVis = spin * 0.8 * (this.speed < VEHICLE.launchSmokeSpeed ? 1 : VEHICLE.wheelspinSkidVisual);
+      wh.skid = clamp(Math.max(slide, spinVis, handbrakeRear && Math.abs(vLong) > 3 ? 0.8 : 0), 0, 1);
     }
     this.grounded = groundedCount;
 
@@ -337,7 +344,9 @@ export class Vehicle {
     if (this.drift.active) return;
     // grip: blend yaw rate toward bicycle-model target (stability + responsiveness)
     if (Math.abs(vF) > 3 && groundedCount >= 3) {
-      const target = (-vF * Math.tan(this.steerAngle)) / this.wheelbase;
+      const maxYaw = (this.gripAccel(vF) / Math.max(Math.abs(vF), 1)) * VEHICLE.yawGripMargin
+        + VEHICLE.lowSpeedYawBoost * clamp(1 - Math.abs(vF) / VEHICLE.lowSpeedYawRef, 0, 1);
+      const target = clamp((-vF * Math.tan(this.steerAngle)) / this.wheelbase, -maxYaw, maxYaw);
       const yaw = dot(w, up);
       const k = 1 - Math.exp(-VEHICLE.steerAssistYaw * 8 * dt);
       const d = (target - yaw) * k * (input.handbrake ? 0 : 1);
@@ -395,6 +404,17 @@ export class Vehicle {
     for (const w of this.wheels) { w.compression = w.prevCompression = 0; }
   }
 
+  /** Lateral acceleration the tyres can hold at this speed (m/s^2), including downforce. */
+  private gripAccel(vF: number): number {
+    return this.phys.muLat * (PHYSICS.gravity + VEHICLE.downforcePerV2 * vF * vF);
+  }
+
+  /** Steering angle that turns the car as tightly as grip allows, plus a little slip (rad). */
+  private gripSteerLimit(vF: number): number {
+    const v = Math.max(Math.abs(vF), 1);
+    return (this.wheelbase * this.gripAccel(vF)) / (v * v) + VEHICLE.slipPeak * VEHICLE.steerSlipMargin;
+  }
+
   /** Signed slip angle between heading and velocity (rad). */
   get slipAngle(): number { return this.drift.angle; }
 
@@ -405,7 +425,7 @@ export class Vehicle {
 
   get steerMax(): number {
     const sp = Math.pow(clamp(Math.abs(this.forwardSpeed) / VEHICLE.steerSpeedRef, 0, 1), VEHICLE.steerSpeedCurve);
-    return VEHICLE.maxSteerLow + (VEHICLE.maxSteerHigh - VEHICLE.maxSteerLow) * sp;
+    return Math.min(VEHICLE.maxSteerLow + (VEHICLE.maxSteerHigh - VEHICLE.maxSteerLow) * sp, this.gripSteerLimit(this.forwardSpeed));
   }
 
   botView(): { position: V3; forward: V3; speed: number; forwardSpeed: number; steerMax: number; trackHint: number } {
