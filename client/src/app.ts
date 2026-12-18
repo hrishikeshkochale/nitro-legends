@@ -10,6 +10,8 @@ import { Showroom, ShowroomView } from './render/showroom';
 import { avatarThumb } from './render/avatarThumbs';
 import { parseDriver } from '../../shared/drivers';
 import { PaintFinish } from './render/paint';
+import { AdaptiveQuality, autoQuality } from './render/gpuDetect';
+import { loadSettings } from './game/settings';
 import { QualityName } from '../../shared/config';
 import { DEFAULT_CAR_ID, getCar } from '../../shared/cars';
 import { toKmh } from '../../shared/math';
@@ -30,13 +32,23 @@ export class App {
   private frameTimes: number[] = [];
   readonly params = new URLSearchParams(location.search);
   perfRecord = false;
+  readonly adaptive: AdaptiveQuality;
   perfSamples: number[] = [];
   debug: DebugInfo = { screen: 'boot', fps: 0, frameMs: 0, drawCalls: 0, speedKmh: 0 };
 
   constructor(canvas: HTMLCanvasElement, ui: HTMLElement) {
     this.ui = ui;
-    const q = (this.params.get('quality') as QualityName) || 'medium';
-    this.gfx = new Gfx(canvas, q);
+    const forced = this.params.get('quality') as QualityName | null;
+    const setting = loadSettings().quality;
+    this.gfx = new Gfx(canvas, forced ?? (setting === 'auto' ? 'medium' : setting));
+    const auto = !forced && setting === 'auto';
+    if (auto) {
+      const d = autoQuality(this.gfx.renderer);
+      this.debug.gpu = d.gpu;
+      if (d.quality !== this.gfx.qualityName) this.gfx.applyQuality(d.quality);
+    }
+    this.adaptive = new AdaptiveQuality((q) => { this.gfx.applyQuality(q); this.debug.quality = q; }, this.gfx.qualityName, auto);
+    this.debug.quality = this.gfx.qualityName;
     this.showroom = new Showroom(this.gfx);
     this.refreshShowroom();
     (window as unknown as { __nitro: App }).__nitro = this;
@@ -115,6 +127,7 @@ export class App {
     this.endSession();
     this.setScreen('race', null);
     this.showroom.hide();
+    this.adaptive.reset();
     this.session = new RaceSession(this.gfx, this.input, this.ui, cfg);
     return this.session;
   }
@@ -136,6 +149,7 @@ export class App {
     this.debug.fps = avg > 0 ? 1000 / avg : 0;
     if (this.session) {
       this.session.update(dt);
+      if (!this.session.podium) this.adaptive.sample(dt);
       const v = this.session.vehicle;
       this.debug.speedKmh = toKmh(v.speed);
       if (this.online?.race) {

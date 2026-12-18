@@ -38,9 +38,9 @@
 - [x] Garage: turntable, orbit camera, paint picker, finishes (from menu and lobby)
 
 ### 6. All tracks, graphics polish, quality presets
-- [ ] Night City, Coastal Highway, Mountain Pass, Drag Strip
-- [ ] Instanced scenery, shadows, fog, env lighting
-- [ ] Low/Medium/High/Ultra presets + GPU auto-detect
+- [x] Night City, Coastal Highway, Mountain Pass, Drag Strip, each with its own scenery set
+- [x] Instanced scenery, terrain ribbons, distant skyline / mountain range, shadows, fog, env lighting
+- [x] Low/Medium/High/Ultra presets + GPU auto-detect + adaptive downgrade
 
 ### 7. Bots, reconnect, host handoff, rematch, final polish
 - [ ] Server-side bots on racing line
@@ -88,6 +88,11 @@
 - Menu, garage and lobby share one showroom scene (turntable, studio lights, avatar); the garage Driver tab swings the camera to the avatar.
 - The podium shows each top-3 driver's avatar in front of their step (P1 victory dance, P2/P3 cheer); if the local player is off the podium their avatar stands beside it in a defeat pose.
 
+- Each theme has its own scenery module (`client/src/render/scenery/`): Night City has instanced tower blocks with lit-window facades (UVs scaled per building so window pitch is constant), neon shop fronts, streetlights with light cones and pools, billboards and a far skyline. Coastal has inland hills, cliffs down to a rippling sea, palms and boulders. Mountain Pass has rock walls on the uphill side, a grassy drop to the valley, pines and a snow-capped range. Drag Strip has floodlight towers, grandstands with an instanced crowd, 1/4 and 1/2 mile boards and a staging tree driven by the server countdown (ambers at 3-2-1, green at GO).
+- Terrain is visual only: ribbons swept from the barrier outward along the track. Walls keep cars on the road, so terrain needs no collision.
+- Distant silhouettes (skyline, mountain range) follow the camera like the sky and skip fog, with the haze colour baked in. Their radius scales with the preset's draw distance.
+- Quality "auto" (default) picks a preset from the unmasked GPU renderer string. Software renderers and old iGPUs get Low, unknown desktop GPUs get Medium, GTX 10/16 / RX / Apple M2+ get High, and RTX 30+ get Ultra. Phones get Low or Medium. During races, auto mode steps down one preset whenever the average over 6 s falls below 40 fps (never up). `?quality=` in the URL forces a preset and turns auto off.
+
 ## Known issues
 - The e2e autopilot does not drift yet, so the e2e drift race ends 0-0 (drift-capable bots come in M7).
 - `shared/sim/vehicle.ts` is ~450 lines (over the ~400 guideline); to be split when it is next touched.
@@ -95,6 +100,7 @@
 - Headless SwiftShader runs at 10-20 fps, which makes the measured ping/transit there 300-600 ms; real browsers are not affected.
 
 ## Verification log
+- 2026-12-18 M6: typecheck ✅, test ✅ (79 tests incl. GPU preset detection), build ✅, dev ✅, e2e ✅ (6 specs, 0 console errors; run resumed after a container restart: specs 1-5 then 6; auto-detect maps SwiftShader to Low; test drive on every track; screenshots m6-night-city, m6-coastal-highway, m6-mountain-pass, m6-drag-strip). Draw calls: Night City 113 (Medium), Coastal 133 (High), Mountain 83 (Medium), Drag Strip 171 (High).
 - 2026-12-18 M5: typecheck ✅, test ✅ (76 tests incl. driver roster, driver wire format round-trip and hostile-input sanitising, deterministic catchphrases; 11 cars each win their niche), build ✅, dev ✅, e2e ✅ (5 specs, 0 console errors; garage car/paint/driver tabs, finish locks, profile persists across reload, custom driver creator, lobby avatars + garage from lobby with live paint sync, catchphrase bubble in race, avatar name tags, podium avatars; screenshots m5-menu-showroom, m5-garage-car, m5-garage-paint, m5-garage-driver, m5-garage-creator, m5-lobby-avatars, m5-race-bubble, m5-podium-avatars). Perf sample: 28 frames/10 s SwiftShader, 74 draw calls.
 - 2026-12-18 M4: typecheck ✅, test ✅ (69 tests incl. drag rules: perfect run ET 8.06 s / trap 344 km/h, sloppy run 1.4 s slower; lobby validation), build ✅, dev ✅, e2e ✅ (4 specs, 0 console errors; two clients race Drag to the results podium, back to lobby, Drift (1 min) to results, rematch; screenshots m4-lobby-drag, m4-drag-launch-control, m4-drag-run, m4-results-drag, m4-results-drag-guest, m4-drift-hud, m4-results-drift). Perf sample: 29 frames/10 s SwiftShader, 74 draw calls.
 - 2026-12-18 M3: typecheck ✅, test ✅ (65 tests incl. race tracker + interpolation: 150 ms latency, 25 ms jitter, 2 % loss → max per-frame jump 1.5 m at 85 m/s, max jerk 0.06 m, max error 0.34 m), build ✅ (production server serves client on one port), dev ✅, e2e ✅ (3 specs, 0 console errors; two contexts create/join by code, chat, ready, start, both see a moving remote car, identical positions; screenshots m3-lobby-host, m3-join-by-link, m3-lobby-guest-ready, m3-countdown, m3-race-host, m3-race-guest). Perf sample: 29 frames/10 s SwiftShader, 74 draw calls.

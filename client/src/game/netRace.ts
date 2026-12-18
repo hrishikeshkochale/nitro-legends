@@ -133,6 +133,7 @@ export class NetRace {
     if (!this.loadedSent && ++this.framesRendered >= 3) { this.loadedSent = true; this.net.send(MSG.loaded, this.raceSeq); }
     const toGo = st.raceStart > 0 ? st.raceStart - now : Number.POSITIVE_INFINITY;
     this.rules.go = toGo <= 0;
+    s.scene.signal(st.raceStart > 0 ? toGo : null);
     this.rules.update(now, st.raceDeadline);
     if (toGo > 0) {
       s.controlsEnabled = this.rules.stagedControls;

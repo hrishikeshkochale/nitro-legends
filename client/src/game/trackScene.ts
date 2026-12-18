@@ -5,7 +5,7 @@ import { Gfx } from '../render/gfx';
 import { EnvHandles, buildEnvironment } from '../render/environment';
 import { buildTrackMesh } from '../render/trackMesh';
 import { THEMES, ThemeStyle } from '../render/themes';
-import { buildScenery } from '../render/scenery';
+import { buildScenery } from '../render/scenery/index';
 
 export class TrackScene {
   readonly track: Track;
@@ -13,6 +13,8 @@ export class TrackScene {
   readonly env: EnvHandles;
   readonly group = new THREE.Group();
   private readonly updaters: ((t: number, focus: THREE.Vector3) => void)[] = [];
+  /** Start signal for scenery that shows it (drag staging tree): ms until GO, or null while waiting. */
+  readonly signal: (toGoMs: number | null) => void;
 
   constructor(readonly gfx: Gfx, trackId: string) {
     this.track = getTrack(trackId);
@@ -22,6 +24,7 @@ export class TrackScene {
     const sc = buildScenery(this.track, this.style, gfx.quality, this.env.envMap);
     this.group.add(sc.group);
     if (sc.update) this.updaters.push(sc.update);
+    this.signal = sc.signal ?? (() => undefined);
     gfx.scene.add(this.group);
   }
 

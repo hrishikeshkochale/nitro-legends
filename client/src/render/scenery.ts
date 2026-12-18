@@ -1,20 +1,17 @@
-// Scenery dispatcher: instanced props placed along the track per theme.
+// Scenery helpers: placement along the track, instancing, trees, and the Proving Grounds set.
 import * as THREE from 'three';
 import { QualityPreset } from '../../../shared/config';
 import { rng } from '../../../shared/math';
 import { Track } from '../../../shared/tracks/track';
 import { ThemeStyle } from './themes';
 
-export interface Scenery { group: THREE.Group; update?: (t: number, focus: THREE.Vector3) => void }
-export type SceneryBuilder = (track: Track, style: ThemeStyle, q: QualityPreset, env: THREE.Texture) => Scenery;
-
-const builders: Partial<Record<string, SceneryBuilder>> = {};
-export function registerScenery(theme: string, b: SceneryBuilder): void { builders[theme] = b; }
-
-export function buildScenery(track: Track, style: ThemeStyle, q: QualityPreset, env: THREE.Texture): Scenery {
-  const b = builders[track.def.theme] ?? provingScenery;
-  return b(track, style, q, env);
+export interface Scenery {
+  group: THREE.Group;
+  update?: (t: number, focus: THREE.Vector3) => void;
+  /** Start signal (drag staging tree): ms until GO, or null while waiting for racers. */
+  signal?: (toGoMs: number | null) => void;
 }
+export type SceneryBuilder = (track: Track, style: ThemeStyle, q: QualityPreset, env: THREE.Texture) => Scenery;
 
 export interface Placement { x: number; y: number; z: number; yaw: number; side: number; s: number }
 
@@ -73,7 +70,7 @@ export function trees(pl: Placement[], seed: number, colors: string[], scale = 1
   return g;
 }
 
-const provingScenery: SceneryBuilder = (track, _style, q) => {
+export const provingScenery: SceneryBuilder = (track, _style, q) => {
   const group = new THREE.Group();
   const pl = placeAlong(track, { spacing: 18 / q.sceneryDensity, minOff: 8, maxOff: 70, seed: 11 });
   group.add(trees(pl, 5, ['#2f5e2a', '#3c7034', '#4d7f3a', '#285224']));

@@ -40,5 +40,23 @@ export const FX = {
   sparkCount: 160,
   sparkLife: 0.45,
   flameLength: 0.9,
-  gpuAutoDetectHighCores: 8,
+} as const;
+
+/** Scenery layout per theme (metres unless noted). Spacings are divided by the preset's sceneryDensity. */
+export const SCENERY = {
+  terrainStep: 4, // samples skipped per terrain ribbon row (×2 m)
+  city: { blockSpacing: 26, minOff: 5, maxOff: 14, rows: 3, rowGap: 30, minH: 18, maxH: 95, lampSpacing: 34, lampHeight: 8.5, neonChance: 0.55, signSpacing: 70 },
+  coast: { cliffDrop: 34, cliffWidth: 26, seaBelow: 22, inlandRise: 10, inlandWidth: 60, palmSpacing: 22, rockSpacing: 16, waveSpeed: 0.02 },
+  mountain: { wallRise: 26, wallWidth: 28, dropWidth: 40, drop: 30, pineSpacing: 12, peakCount: 26, peakRadius: [1200, 2400] as [number, number], peakHeight: [260, 620] as [number, number] },
+  drag: { towerSpacing: 140, towerHeight: 22, towerOff: 9, standLength: 160, standRows: 10, crowd: 900, treeOff: 0 },
+} as const;
+
+/** GPU auto-detect: renderer-string patterns and adaptive downgrade. */
+export const GPU_DETECT = {
+  lowPatterns: ['swiftshader', 'llvmpipe', 'software', 'mali-4', 'mali-t', 'adreno (tm) 3', 'adreno (tm) 4', 'powervr', 'intel(r) hd graphics', 'gma'],
+  highPatterns: ['rtx', 'radeon rx', 'rx 6', 'rx 7', 'apple m1 pro', 'apple m1 max', 'apple m2', 'apple m3', 'apple m4', 'geforce gtx 10', 'geforce gtx 16', 'arc a'],
+  ultraPatterns: ['rtx 30', 'rtx 40', 'rtx 50', 'rx 79', 'apple m3 max', 'apple m4 max', 'apple m4 pro'],
+  adaptiveWindowSec: 6,
+  adaptiveMinFps: 40,
+  adaptiveGraceSec: 4,
 } as const;
