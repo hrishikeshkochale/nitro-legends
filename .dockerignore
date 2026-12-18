@@ -1,0 +1,7 @@
+node_modules
+dist
+e2e
+tests
+client/public/music
+.git
+*.log

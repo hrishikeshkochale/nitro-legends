@@ -1,5 +1,62 @@
 # Nitro Legends — Progress
 
+## Final report
+
+All 8 milestones are complete. Each one was verified against the Definition of Done, and every check is in the log at the bottom of this file. The last full run had:
+- typecheck, build and dev passing
+- 85 unit and feel tests passing
+- 8 Playwright specs passing with zero console errors
+
+**What you get**
+- **Multiplayer**
+  - A browser racing game for up to 8 players. You create a lobby and get a 5-character code and an invite link.
+  - Lobby: chat and emotes, ready checks, host settings for mode, track, laps, distance, time, AI opponents and collisions.
+  - The server synchronises the 3-2-1 countdown.
+  - Each client drives its own car with zero input lag and sends 20 Hz snapshots.
+  - The server checks speed and teleports, and decides checkpoints, laps, positions and results.
+  - Remote cars are smoothed with a 100 ms interpolation buffer and short extrapolation.
+- **Robustness**
+  - Dropped players reconnect automatically within 30 s, even after reloading the page.
+  - If the host leaves, the next player becomes host.
+  - Late joiners spectate the race in progress.
+  - Ping is shown per player in the lobby and in the live race standings.
+  - Rematch keeps the room and its bots together without reloading.
+- **Bots** run on the server with the same physics and snapshot path as players. They fill empty slots, and **Race the Bots** starts a solo race in one click.
+- **Modes**
+  - Sprint
+  - Circuit: 1-10 laps with best lap
+  - Drag: 1/4 or 1/2 mile, launch control, manual shifting with ratings, timed nitro, full run stats
+  - Drift: angle × speed × time scoring, combos, tandem bonus, time limit
+  - The results screen has a 3D podium and per-mode stats.
+- **Content**
+  - 11 hypercars with normalised stats. Each car wins a niche, and each has a distinct procedural model (optional `.glb` overrides).
+  - 8 cartoon drivers plus a custom driver creator.
+  - A garage with a turntable, paint and unlockable finishes.
+  - 4 themed tracks plus a test loop.
+  - Low/Medium/High/Ultra presets with GPU auto-detect and adaptive downgrade.
+  - Procedural engine audio for each engine type, and generated synthwave music (mp3 files you add join the playlist).
+- **Progression** is saved locally: XP and levels, wins, best drag ETs and best drift scores. Finishes unlock by level.
+- **Settings** cover graphics, audio, controls (keyboard and gamepad with rumble) and km/h or mph. They are reachable from the menu and from the in-race pause menu.
+
+**How to play with a friend:** run `npm run host`, then in a second terminal run `cloudflared tunnel --url http://localhost:8080`. Send your friend the invite link from the `trycloudflare.com` address. You can also deploy the server to Fly.io and the client to Vercel with the configs in `/deploy`. The README has the exact commands.
+
+**Verified locally**
+- The single-port production build (`npm run host`) loads in Chromium and races 3 bots with zero console errors.
+- A client built with `VITE_SERVER_URL` and served from another origin plays against a separate server process. This is how the Vercel + Fly.io setup works.
+- The server runs with production-only dependencies, the same install the Dockerfile does.
+
+**Not verified here**
+- **Docker image build:** no Docker daemon was available.
+- **Fly.io, Vercel and the Cloudflare tunnel:** never deployed or opened, as the rules require.
+- **Real-network play:** the 100-200 ms ping requirement is covered by the interpolation test, which uses 150 ms latency with jitter and 2 % loss. It has not been tested between two real cities.
+- **Driving feel:** checked only with automated measurements, never by a human playtest.
+
+**Known trade-offs** are listed under Known issues and Decisions:
+- Drift bots score modestly.
+- Server bots don't react to players' cars.
+- Sprint is a full lap of a loop track.
+- Headless SwiftShader numbers are logged for trends only.
+
 ## Milestones
 
 ### 1. Repo scaffold, test tooling, one car on a test track with great handling and chase camera
@@ -49,10 +106,10 @@
 - [x] Progression: XP, wins, bests, unlockable finishes; synthwave music; settings screen + pause menu
 
 ### 8. Final deliverables
-- [ ] README.md
-- [ ] npm run host + Cloudflare quick tunnel instructions
-- [ ] Vercel + Fly.io configs
-- [ ] Final report at top of this file
+- [x] README.md (running locally, controls, modes, playing online with a friend, deploy commands)
+- [x] npm run host + Cloudflare quick tunnel instructions
+- [x] Vercel + Fly.io configs (deploy/vercel.json, deploy/fly.toml, deploy/Dockerfile)
+- [x] Final report at top of this file
 
 ## Decisions
 - Colyseus 0.16 (server `@colyseus/core` + `@colyseus/ws-transport`, client `colyseus.js` 0.16, `@colyseus/schema` 3) instead of 0.18: mature, well-documented API; TypeScript pinned to 5.9 and Vite 7 for stability.
@@ -101,12 +158,15 @@
 - XP: finish 100, win +150, podium +60, +15 per place gained from the grid (sprint/circuit), drift points ×0.01 (max 300), DNF 30. 600 XP per level. Results show the XP breakdown, level bar, newly unlocked finishes and new records (wins, best 1/4 and 1/2 mile ET, best drift score), which also appear on the menu profile card.
 - Settings (menu button and Esc/Start pause menu): quality (Auto shows the detected preset), master/music/effects volume, music on/off with next track, keyboard and gamepad bindings, rumble toggle, km/h or mph (HUD and results). Online races keep running while the pause menu is open.
 
+- Deployment: `npm run host` builds and serves client and server on one port (8080) and prints Cloudflare quick tunnel steps; it never starts a tunnel itself. For a permanent setup the server ships as a Docker image to Fly.io (one machine, because rooms are in memory) and the client to Vercel with `VITE_SERVER_URL` baked in at build time. The server sends permissive CORS headers so the two can live on different domains.
+
 ## Known issues
-- `shared/sim/vehicle.ts` is ~450 lines (over the ~400 guideline); to be split when it is next touched.
+- `shared/sim/vehicle.ts` is ~420 lines after moving its types to `vehicleTypes.ts`; the remaining bulk is the single per-step force solver, which is kept together on purpose.
 - With two SwiftShader pages the headless sim runs below real time, so the second drag finisher can DNF in e2e; the podium assertion reads the actual standings.
 - Headless SwiftShader runs at 10-20 fps, which makes the measured ping/transit there 300-600 ms; real browsers are not affected.
 
 ## Verification log
+- 2026-12-18 M8: typecheck ✅, test ✅ (85 tests), build ✅, dev ✅, e2e ✅ (8 specs, 0 console errors). `npm run host` builds, serves on one port and prints the Cloudflare quick tunnel steps (tunnel not started); headless Chromium on the host build creates a "Race the Bots" lobby and races 3 moving bots with 0 console errors. Split deploy check: client built with VITE_SERVER_URL on another origin plays against a separate server (0 errors). Server runs from a production-only `npm ci --omit=dev` install (as in deploy/Dockerfile; image build itself not run, no Docker daemon). Draw calls: Night City 113, Coastal 133, Mountain 83, Drag Strip 179. Perf sample: 33 frames/10 s SwiftShader, 74 draw calls.
 - 2026-12-18 M7: typecheck ✅, test ✅ (85 tests incl. server bots: drift bots score and make progress, drag bots finish the 1/4 mile, bots hold on the grid; progression XP/levels/unlocks/records), build ✅, dev ✅ (clean start and shutdown), e2e ✅ (8 specs, 0 console errors; settings tabs, mph HUD, "Race the Bots" lobby with 3 bots, bots driving and streaming, live board, pause menu, results XP + record, rematch with bots, guest connection drop → overlay → same slot back with identical positions, late joiner spectates, host leaves → next player is host; screenshots m7-settings-graphics, m7-settings-audio, m7-settings-controls, m7-lobby-bots, m7-race-bots, m7-pause, m7-results-xp, m7-reconnecting, m7-spectate). Draw calls: Night City 113, Coastal 133, Mountain 83, Drag Strip 179. Perf sample: 35 frames/10 s SwiftShader, 74 draw calls.
 - 2026-12-18 M6: typecheck ✅, test ✅ (79 tests incl. GPU preset detection), build ✅, dev ✅, e2e ✅ (6 specs, 0 console errors; run resumed after a container restart: specs 1-5 then 6; auto-detect maps SwiftShader to Low; test drive on every track; screenshots m6-night-city, m6-coastal-highway, m6-mountain-pass, m6-drag-strip). Draw calls: Night City 113 (Medium), Coastal 133 (High), Mountain 83 (Medium), Drag Strip 171 (High).
 - 2026-12-18 M5: typecheck ✅, test ✅ (76 tests incl. driver roster, driver wire format round-trip and hostile-input sanitising, deterministic catchphrases; 11 cars each win their niche), build ✅, dev ✅, e2e ✅ (5 specs, 0 console errors; garage car/paint/driver tabs, finish locks, profile persists across reload, custom driver creator, lobby avatars + garage from lobby with live paint sync, catchphrase bubble in race, avatar name tags, podium avatars; screenshots m5-menu-showroom, m5-garage-car, m5-garage-paint, m5-garage-driver, m5-garage-creator, m5-lobby-avatars, m5-race-bubble, m5-podium-avatars). Perf sample: 28 frames/10 s SwiftShader, 74 draw calls.
