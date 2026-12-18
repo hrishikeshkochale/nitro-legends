@@ -65,6 +65,8 @@ test('drag and drift modes end on the results podium; back to lobby and rematch'
   await expect(a.locator('#results')).toContainText('Score');
   await a.waitForTimeout(2000);
   await shot(a, 'm4-results-drift');
+  const scores = await dbg<number[]>(a, '[...n.online.net.state.players.values()].map((p) => p.score)');
+  console.log(`[drift] autopilot scores: ${scores.join(', ')}`);
 
   // ---- Rematch keeps everyone together
   const seq = await dbg<number>(a, 'n.online.net.state.raceSeq');

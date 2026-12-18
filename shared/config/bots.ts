@@ -45,5 +45,6 @@ export const BOT_DRIFT = {
 
 export const BOT_SIM = {
   maxStepsPerTick: 24, // fixed sim steps per server tick (cap catch-up after a stall)
+  proxyMaxExtrapolation: 0.25, // s: player proxies in the bot world are extrapolated at most this far
   holdHandbrake: true, // handbrake held on the grid before GO (brake at standstill would select reverse)
 } as const;

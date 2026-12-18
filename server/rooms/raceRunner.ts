@@ -68,6 +68,9 @@ export class RaceRunner {
     return out;
   }
 
+  /** Latest accepted snapshot of a racer (used to place player proxies in the bot world). */
+  lastSnap(id: string): CarSnap | null { return this.net.get(id)?.last ?? null; }
+
   rejects(id: string): number { return this.net.get(id)?.rejects ?? 0; }
 
   standings(): StandingRow[] {

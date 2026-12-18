@@ -275,6 +275,12 @@ export class RaceRoom extends Room<RoomState> {
   private stepBots(now: number): void {
     const br = this.botRace, r = this.runner;
     if (!br || !r) return;
+    br.prunePlayers(new Set(this.state.players.keys()));
+    for (const p of this.state.players.values()) {
+      if (p.bot) continue;
+      const last = !p.spectator && p.connected ? r.lastSnap(p.id) : null;
+      if (last) br.setPlayer(p.id, p.carId, last); else br.removePlayer(p.id);
+    }
     const snaps = br.update(now, this.state.raceStart || Number.MAX_SAFE_INTEGER);
     if (!snaps) return;
     for (const [id, s] of snaps) {

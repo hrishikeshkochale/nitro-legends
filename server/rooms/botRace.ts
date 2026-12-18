@@ -5,7 +5,9 @@ import { RoomSettings, RunStats, sanitizeStats } from '../../shared/lobby';
 import { BotRacer, botSkill } from '../../shared/sim/botRacer';
 import { CarSnap } from '../../shared/sim/protocol';
 import { getTrack } from '../../shared/tracks/track';
-import { PhysicsWorld } from '../../shared/sim/world';
+import { PhysicsWorld, PROXY_GROUPS, RAPIER } from '../../shared/sim/world';
+import { chassisHalf } from '../../shared/sim/vehicle';
+import { getCar } from '../../shared/cars';
 import { toKmh } from '../../shared/math';
 
 export interface BotEntry { id: string; carId: string; slot: number }
@@ -15,6 +17,8 @@ export class BotRace {
   readonly bots = new Map<string, BotRacer>();
   private readonly top = new Map<string, number>();
   private readonly combo = new Map<string, number>();
+  /** Kinematic stand-ins for human players' cars so bots bump into them (collisions on). */
+  private readonly proxies = new Map<string, { body: RAPIER.RigidBody; snap: CarSnap | null }>();
   private acc = 0;
   private snapAcc = 0;
   private lastNow = 0;
@@ -31,6 +35,45 @@ export class BotRace {
   }
 
   get size(): number { return this.bots.size; }
+
+  /** Update (or create) a player's proxy from their latest snapshot. */
+  setPlayer(id: string, carId: string, snap: CarSnap): void {
+    if (!this.settings.collisions) return;
+    let p = this.proxies.get(id);
+    if (!p) {
+      const body = this.pw.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(snap.p.x, snap.p.y, snap.p.z));
+      const h = chassisHalf(getCar(carId));
+      const col = this.pw.world.createCollider(RAPIER.ColliderDesc.cuboid(h.x, h.y, h.z).setCollisionGroups(PROXY_GROUPS).setFriction(0.3).setRestitution(0.1), body);
+      this.pw.carColliders.set(col.handle, body.handle);
+      p = { body, snap: null };
+      this.proxies.set(id, p);
+    }
+    p.snap = snap;
+  }
+
+  /** Drop proxies of players no longer in the race. */
+  prunePlayers(keep: Set<string>): void {
+    for (const id of [...this.proxies.keys()]) if (!keep.has(id)) this.removePlayer(id);
+  }
+
+  removePlayer(id: string): void {
+    const p = this.proxies.get(id);
+    if (!p) return;
+    for (let k = 0; k < p.body.numColliders(); k++) this.pw.carColliders.delete(p.body.collider(k).handle);
+    this.pw.world.removeRigidBody(p.body);
+    this.proxies.delete(id);
+  }
+
+  /** Place proxies at the snapshot extrapolated to the simulation time (capped). */
+  private moveProxies(simT: number): void {
+    for (const p of this.proxies.values()) {
+      const s = p.snap;
+      if (!s) continue;
+      const dt = Math.min(BOT_SIM.proxyMaxExtrapolation, Math.max(0, (simT - s.t) / 1000));
+      p.body.setNextKinematicTranslation({ x: s.p.x + s.v.x * dt, y: s.p.y + s.v.y * dt, z: s.p.z + s.v.z * dt });
+      p.body.setNextKinematicRotation(s.q);
+    }
+  }
 
   remove(id: string): void {
     const b = this.bots.get(id);
@@ -52,6 +95,7 @@ export class BotRace {
       simT += fdt * 1000;
       const go = simT >= startAt;
       for (const b of this.bots.values()) b.step(go, fdt);
+      this.moveProxies(simT);
       this.pw.step();
       for (const [id, b] of this.bots) {
         b.post(fdt);
@@ -82,6 +126,7 @@ export class BotRace {
   }
 
   dispose(): void {
+    for (const id of [...this.proxies.keys()]) this.removePlayer(id);
     for (const id of [...this.bots.keys()]) this.remove(id);
     this.pw.dispose();
   }

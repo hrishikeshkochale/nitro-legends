@@ -6,6 +6,7 @@ import { ModeId } from '../../../shared/tracks/defs';
 import { PhysicsWorld } from '../../../shared/sim/world';
 import { Vehicle, VehicleInput } from '../../../shared/sim/vehicle';
 import { BotDriver } from '../../../shared/sim/botDriver';
+import { DriftScript } from '../../../shared/sim/driftScript';
 import { toKmh } from '../../../shared/math';
 import { Gfx } from '../render/gfx';
 import { CameraRig } from '../render/cameraRig';
@@ -46,6 +47,7 @@ export class RaceSession {
   private acc = 0;
   time = 0;
   private autopilot: BotDriver | null = null;
+  private autoDrift: DriftScript | null = null;
   controlsEnabled = true;
   frozen = false;
   lastInput: VehicleInput = { throttle: 0, brake: 0, steer: 0, handbrake: false, nitro: false };
@@ -76,7 +78,7 @@ export class RaceSession {
     this.hud.setTrack(this.scene.track);
     this.fx = new CarFx(gfx, this.scene.track, gfx.quality);
     this.audio = new SessionAudio(this.vehicle, input);
-    if (cfg.autopilot) this.autopilot = new BotDriver(this.scene.track, { skill: 0.9, laneOffset: 0 });
+    if (cfg.autopilot) this.enableAutopilot(true);
     // settle suspension before the first frame
     for (let i = 0; i < 60; i++) this.fixedStep({ throttle: 0, brake: 0, steer: 0, handbrake: false, nitro: false }, PHYSICS.fixedDt);
     this.local.capture();
@@ -87,6 +89,8 @@ export class RaceSession {
 
   enableAutopilot(on = true): void {
     this.autopilot = on ? new BotDriver(this.scene.track, { skill: 0.9, laneOffset: 0 }) : null;
+    // in drift mode the autopilot slides through corners like the drift bots
+    this.autoDrift = this.autopilot && this.cfg.mode === 'drift' ? new DriftScript(this.autopilot) : null;
   }
 
   private fixedStep(inp: VehicleInput, dt: number): void {
@@ -142,7 +146,11 @@ export class RaceSession {
     if (c.reset && !this.frozen) this.vehicle.resetToTrack();
     let inp: VehicleInput = c;
     // the autopilot only drives once controls are live, so its stuck timer can't fire during the countdown
-    if (this.autopilot && this.controlsEnabled) inp = { ...this.autopilot.update(this.vehicle.botView(), dt), shiftUp: c.shiftUp, shiftDown: c.shiftDown };
+    if (this.autopilot && this.controlsEnabled) {
+      let a = this.autopilot.update(this.vehicle.botView(), dt);
+      if (this.autoDrift) a = this.autoDrift.input(this.vehicle, a, dt);
+      inp = { ...a, shiftUp: c.shiftUp, shiftDown: c.shiftDown };
+    }
     if (!this.controlsEnabled) inp = { ...inp, throttle: 0, steer: 0, nitro: false, brake: this.frozen ? 0 : inp.brake, handbrake: false };
     if (this.inputFilter) inp = this.inputFilter(inp);
     this.lastInput = inp;
