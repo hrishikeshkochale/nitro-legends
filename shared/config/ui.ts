@@ -14,3 +14,11 @@ export const PROGRESSION = {
   levelXp: 600,
   unlocks: { matte: 1, pearlescent: 3, chrome: 5, chameleon: 8 } as Record<string, number>,
 } as const;
+export const LOBBY = {
+  emotes: ['👍', '😂', '🔥', '😱', '🏁', '👋', '😎', '💨'],
+  paints: ['#d81e2a', '#ff7a00', '#ffd400', '#2ecc40', '#00c2ff', '#1f4fff', '#8e2cff', '#ff3ea5', '#f5f5f5', '#1a1a1a', '#7d8590', '#c9a227'],
+  chatRateMs: 600, // min ms between chat messages per player
+  maxBots: 7,
+  defaultBots: 0,
+  driftTimes: [60, 120, 180],
+} as const;

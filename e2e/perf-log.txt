@@ -1,2 +1,3 @@
 2026-12-18T18:34:05.851Z medium swiftshader 1280x720: frames=24 avg=100.0ms p95=100.0ms drawCalls=75
 2026-12-18T18:36:20.783Z medium swiftshader 1280x720: frames=30 avg=100.0ms p95=100.0ms drawCalls=74
+2026-12-18T18:55:30.456Z medium swiftshader 1280x720: frames=29 avg=100.0ms p95=100.0ms drawCalls=74

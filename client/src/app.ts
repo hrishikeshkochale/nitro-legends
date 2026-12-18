@@ -2,7 +2,9 @@
 import { Gfx } from './render/gfx';
 import { Input } from './input/input';
 import { RaceSession, SessionConfig } from './game/raceSession';
-import { button, el } from './ui/dom';
+import { Online } from './game/online';
+import { loadProfile } from './game/profile';
+import { buildMenu } from './ui/menu';
 import { QualityName } from '../../shared/config';
 import { DEFAULT_CAR_ID, getCar } from '../../shared/cars';
 import { toKmh } from '../../shared/math';
@@ -14,6 +16,7 @@ export class App {
   readonly input = new Input();
   readonly ui: HTMLElement;
   session: RaceSession | null = null;
+  online: Online | null = null;
   screen = 'boot';
   private screenEl: HTMLElement | null = null;
   private last = performance.now();
@@ -39,14 +42,22 @@ export class App {
     this.debug.screen = name;
   }
 
-  showMenu(): void {
-    const s = el('div', 'screen');
-    s.append(el('h1', 'title', 'NITRO LEGENDS'), el('div', 'subtitle', 'ONLINE HYPERCAR RACING'));
-    const col = el('div', 'menu-col panel');
-    col.append(button('Test Drive', () => this.startTestDrive(), 'btn primary'));
-    s.append(col);
-    s.append(el('div', 'hint', 'W/A/S/D or arrows to drive · Space handbrake · Shift nitro · C camera · R reset'));
+  showMenu(error = ''): void {
+    this.endSession();
+    const code = (this.params.get('join') ?? '').toUpperCase();
+    const s = buildMenu(loadProfile().name, code, {
+      create: async (name) => { const o = new Online(this); this.online = o; try { await o.create(name); } catch (e) { this.online = null; throw e; } },
+      join: async (name, c) => { const o = new Online(this); this.online = o; try { await o.join(name, c); } catch (e) { this.online = null; throw e; } },
+      testDrive: () => this.startTestDrive(),
+    }, error);
     this.setScreen('menu', s);
+  }
+
+  /** Called by the online controller when the player leaves or is disconnected. */
+  closeOnline(error = ''): void {
+    this.online = null;
+    this.params.delete('join');
+    this.showMenu(error);
   }
 
   startTestDrive(): void {
@@ -82,8 +93,13 @@ export class App {
       this.session.update(dt);
       const v = this.session.vehicle;
       this.debug.speedKmh = toKmh(v.speed);
-      this.session.hud.update({ ...this.session.hudBase(), position: 1, total: 1, lap: 1, laps: 1, timeMs: this.session.time * 1000, bestLapMs: 0, ping: 0, wrongWay: false, mode: 'test drive' });
-      this.session.hud.drawMap(this.session.minimapDots());
+      if (this.online?.race) {
+        this.online.update(dt);
+        this.debug.net = this.online.race.debugInfo();
+      } else {
+        this.session.hud.update({ ...this.session.hudBase(), position: 1, total: 1, lap: 1, laps: 1, timeMs: this.session.time * 1000, bestLapMs: 0, ping: 0, wrongWay: false, mode: 'test drive' });
+        this.session.hud.drawMap(this.session.minimapDots());
+      }
     } else this.menuBackdrop(dt);
     this.gfx.render(dt);
     this.debug.drawCalls = this.gfx.drawCalls;

@@ -19,11 +19,11 @@
 - [x] Driving feel checks as automated tests (laps, drag, drift, nitro; interpolation check lands with netcode in M3)
 
 ### 3. Colyseus lobby with room codes; two clients racing each other with smooth interpolation
-- [ ] Colyseus server, 5-char room codes, invite links
-- [ ] Lobby UI: name, create/join, settings, car pick, ready, chat, emotes
-- [ ] 20 Hz snapshots, server sanity checks, relay, clock sync
-- [ ] Snapshot interpolation (100 ms) + extrapolation; server-authoritative positions
-- [ ] Two-context e2e test
+- [x] Colyseus server, 5-char room codes, invite links
+- [x] Lobby UI: name, create/join, settings, car pick, ready, chat, emotes
+- [x] 20 Hz snapshots, server sanity checks, relay, clock sync
+- [x] Snapshot interpolation (100 ms) + extrapolation; server-authoritative positions
+- [x] Two-context e2e test
 
 ### 4. All four modes with scoring and the results screen
 - [ ] Sprint, Circuit (laps + best lap)
@@ -69,8 +69,17 @@
 - Drift score: points = angle(deg) × speed(km/h) × seconds × 0.12; chains within 1.6 s add +0.5 combo (max x5); wall contact loses the unbanked chain.
 - Frame time in the headless SwiftShader (CPU) renderer is ~100 ms regardless of content, so it is logged for trend only (e2e/perf-log.txt); draw calls (~75 per frame on Proving Grounds, Medium) are the actionable number.
 
+- Room code = Colyseus roomId (5 chars from an alphabet without 0/O/1/I/L), so joining is `joinById(code)`; `/api/room/:code` pre-checks existence/fullness for friendly errors. Invite link is `?join=CODE`, which pre-fills the code on the menu (the player still types a name and presses Join once).
+- "Host starts when all are ready": the host does not need to press Ready (pressing Start is their ready). A solo host can start alone.
+- Snapshots are sent as compact 18-number arrays; the server relays every validated snapshot in a 20 Hz batch. The playback clock for remote cars targets `now − (smoothed transit + 100 ms + jitter allowance)` and slews at most ±6 % so it never jumps; transit drops fast and rises slowly, so load hitches recover within ~2 s. Hermite interpolation uses snapshot velocities; extrapolation is capped at 250 ms; residual corrections decay with a 12/s visual error filter.
+- Checkpoints are only credited if the car was seen on track within 45 m before each one, so teleports and corner cuts never count; race ordering uses progress capped at the next checkpoint.
+- Remote cars collide with the local car through kinematic physics proxies (own collision group, only collide with the local car); lobby "Collisions: Ghost" disables them.
+- When a player finishes, their car is taken over by the autopilot so it keeps cruising until results.
+
 ## Known issues
+- Headless SwiftShader runs at 10-20 fps, which makes the measured ping/transit there 300-600 ms; real browsers are not affected.
 
 ## Verification log
+- 2026-12-18 M3: typecheck ✅, test ✅ (65 tests incl. race tracker + interpolation: 150 ms latency, 25 ms jitter, 2 % loss → max per-frame jump 1.5 m at 85 m/s, max jerk 0.06 m, max error 0.34 m), build ✅ (production server serves client on one port), dev ✅, e2e ✅ (3 specs, 0 console errors; two contexts create/join by code, chat, ready, start, both see a moving remote car, identical positions; screenshots m3-lobby-host, m3-join-by-link, m3-lobby-guest-ready, m3-countdown, m3-race-host, m3-race-guest). Perf sample: 29 frames/10 s SwiftShader, 74 draw calls.
 - 2026-12-18 M2: typecheck ✅, test ✅ (53 tests incl. feel checks: all bot laps clean, every car ≥98% top speed, drag order follows rating, drift held 4.3 s at 25-50°, RWD ≈2.5× AWD drift time, nitro +40% acceleration, drift/slipstream refill), build ✅, dev ✅, e2e ✅ (2 specs, 0 console errors; screenshots m2-drift-smoke, m2-nitro-boost, m2-autopilot-medium). Perf sample: 30 frames/10 s in SwiftShader, 74 draw calls.
 - 2026-12-18 M1: typecheck ✅, test ✅ (18 tests), build ✅, dev ✅ (client :5173 + server :2567), e2e ✅ (1 spec, 0 console errors; screenshots m1-main-menu, m1-test-drive-chase-cam). Sim: every car reaches ≥97% of top speed; bot laps complete on all circuits with 0 resets.

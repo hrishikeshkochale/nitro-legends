@@ -36,6 +36,12 @@ export interface VehicleOptions {
   manualGears?: boolean;
 }
 
+/** Chassis collider half extents for a car (also used for remote-car physics proxies). */
+export function chassisHalf(car: CarDef): V3 {
+  const sx = car.shape.width / 2.05, sz = car.shape.length / 4.6;
+  return v3(VEHICLE.chassisHalf.x * sx, VEHICLE.chassisHalf.y, VEHICLE.chassisHalf.z * sz);
+}
+
 export class Vehicle {
   readonly car: CarDef;
   readonly phys: CarPhysics;
@@ -56,6 +62,7 @@ export class Vehicle {
 
   steerInput = 0;
   steerAngle = 0;
+  resets = 0; // incremented on every teleport (network reset flag)
   speed = 0;
   forwardSpeed = 0;
   nitro: number = NITRO.startFill; // 0..1
@@ -85,9 +92,8 @@ export class Vehicle {
     this.car = car;
     this.phys = carPhysics(car);
     this.manualGears = !!opts.manualGears;
-    const sh = car.shape;
-    const sx = sh.width / 2.05, sz = sh.length / 4.6;
-    this.half = v3(VEHICLE.chassisHalf.x * sx, VEHICLE.chassisHalf.y, VEHICLE.chassisHalf.z * sz);
+    const sx = car.shape.width / 2.05, sz = car.shape.length / 4.6;
+    this.half = chassisHalf(car);
     const m = this.phys.mass;
     const h = this.half;
     const I = v3(
@@ -414,6 +420,7 @@ export class Vehicle {
     this.body.setRotation(q, true);
     this.body.setLinvel(vel, true);
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    this.resets++;
     this.needsReset = false;
     this.flippedTimer = this.stuckTimer = this.offRoadTimer = 0;
     this.drift.active = false;

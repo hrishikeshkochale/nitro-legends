@@ -1,0 +1,231 @@
+// The race room: lobby (settings, profiles, ready, chat, emotes), countdown, race relay and results.
+import { Client, Room, matchMaker } from '@colyseus/core';
+import { LOBBY, MODES, NET } from '../../shared/config';
+import { getCar } from '../../shared/cars';
+import {
+  DEFAULT_SETTINGS, RoomSettings, sanitizeCar, sanitizeChat, sanitizeColor, sanitizeFinish, sanitizeName, sanitizeSettings,
+} from '../../shared/lobby';
+import { MSG, makeRoomCode, unpackSnap } from '../../shared/sim/protocol';
+import { serverNow } from '../clock';
+import { ChatState, PlayerState, RoomState } from './schema';
+import { RaceRunner } from './raceRunner';
+
+interface JoinOptions { name?: unknown; carId?: unknown; paint?: unknown; finish?: unknown; driver?: unknown; level?: unknown }
+
+export class RaceRoom extends Room<RoomState> {
+  maxClients = NET.maxPlayers;
+  state = new RoomState();
+  private runner: RaceRunner | null = null;
+  private joinCounter = 0;
+  private lastChat = new Map<string, number>();
+  private phaseTimer: { clear(): void } | null = null;
+
+  async onCreate(): Promise<void> {
+    let code = makeRoomCode();
+    for (let i = 0; i < 20; i++) {
+      const existing = await matchMaker.query({ roomId: code });
+      if (!existing.length) break;
+      code = makeRoomCode();
+    }
+    this.roomId = code;
+    this.state.code = code;
+    this.applySettings(DEFAULT_SETTINGS);
+    this.setMetadata({ code });
+    this.setPatchRate(1000 / NET.serverTickHz);
+    this.clock.setInterval(() => this.tick(), 1000 / NET.serverTickHz);
+
+    this.onMessage(MSG.ping, (c, m: { c?: unknown; rtt?: unknown }) => {
+      c.send(MSG.pong, { c: typeof m?.c === 'number' ? m.c : 0, s: serverNow() });
+      const p = this.state.players.get(c.sessionId);
+      if (p && typeof m?.rtt === 'number' && Number.isFinite(m.rtt)) p.ping = Math.round(Math.min(9999, Math.max(0, m.rtt)));
+    });
+    this.onMessage(MSG.profile, (c, m: JoinOptions) => {
+      const p = this.state.players.get(c.sessionId);
+      if (!p || this.state.phase !== 'lobby') return;
+      this.applyProfile(p, m ?? {});
+    });
+    this.onMessage(MSG.ready, (c, m: unknown) => {
+      const p = this.state.players.get(c.sessionId);
+      if (p && this.state.phase === 'lobby') p.ready = m === true;
+    });
+    this.onMessage(MSG.settings, (c, m: Partial<Record<keyof RoomSettings, unknown>>) => {
+      if (c.sessionId !== this.state.hostId || this.state.phase !== 'lobby' || !m || typeof m !== 'object') return;
+      this.applySettings(sanitizeSettings(this.settings(), m));
+    });
+    this.onMessage(MSG.start, (c) => {
+      if (c.sessionId !== this.state.hostId) return;
+      if (this.state.phase === 'lobby' && this.allReady()) this.startCountdown();
+    });
+    this.onMessage(MSG.rematch, (c) => {
+      if (c.sessionId === this.state.hostId && this.state.phase === 'results') this.startCountdown();
+    });
+    this.onMessage(MSG.backToLobby, (c) => {
+      if (c.sessionId === this.state.hostId && this.state.phase === 'results') this.toLobby();
+    });
+    this.onMessage(MSG.chat, (c, m: unknown) => {
+      const p = this.state.players.get(c.sessionId);
+      const text = sanitizeChat(m);
+      if (!p || !text) return;
+      const now = serverNow();
+      if (now - (this.lastChat.get(c.sessionId) ?? -1e9) < LOBBY.chatRateMs) return;
+      this.lastChat.set(c.sessionId, now);
+      this.pushChat(p.id, p.name, text, false);
+    });
+    this.onMessage(MSG.emote, (c, m: unknown) => {
+      const p = this.state.players.get(c.sessionId);
+      if (!p || typeof m !== 'string' || !(LOBBY.emotes as readonly string[]).includes(m)) return;
+      p.emote = m;
+      p.emoteAt = serverNow();
+    });
+    this.onMessage(MSG.snap, (c, m: unknown) => this.onSnap(c, m));
+    this.onMessage(MSG.driftEvent, (c, m: unknown) => {
+      if (this.state.phase === 'racing' && m && typeof m === 'object') this.broadcast(MSG.driftEvent, { ...(m as object), id: c.sessionId }, { except: c });
+    });
+  }
+
+  onJoin(client: Client, options: JoinOptions): void {
+    const p = new PlayerState();
+    p.id = client.sessionId;
+    p.joinOrder = ++this.joinCounter;
+    p.carId = getCar(sanitizeCar(options?.carId)).id;
+    p.paint = getCar(p.carId).shape.defaultPaint;
+    this.applyProfile(p, options ?? {});
+    p.spectator = this.state.phase !== 'lobby';
+    this.state.players.set(client.sessionId, p);
+    if (!this.state.hostId) this.state.hostId = client.sessionId;
+    this.pushChat('', '', `${p.name} joined${p.spectator ? ' (spectating)' : ''}`, true);
+  }
+
+  async onLeave(client: Client, consented: boolean): Promise<void> {
+    const p = this.state.players.get(client.sessionId);
+    if (!p) return;
+    if (!consented) {
+      p.connected = false;
+      try {
+        await this.allowReconnection(client, NET.reconnectWindowSec);
+        p.connected = true;
+        return;
+      } catch { /* window expired */ }
+    }
+    this.removePlayer(client.sessionId);
+  }
+
+  private removePlayer(id: string): void {
+    const p = this.state.players.get(id);
+    if (!p) return;
+    this.state.players.delete(id);
+    this.runner?.markDnf(id);
+    this.pushChat('', '', `${p.name} left`, true);
+    if (this.state.hostId === id) {
+      const next = [...this.state.players.values()].filter((x) => !x.bot && x.connected).sort((a, b) => a.joinOrder - b.joinOrder)[0]
+        ?? [...this.state.players.values()].filter((x) => !x.bot).sort((a, b) => a.joinOrder - b.joinOrder)[0];
+      this.state.hostId = next ? next.id : '';
+      if (next) this.pushChat('', '', `${next.name} is now the host`, true);
+    }
+  }
+
+  private applyProfile(p: PlayerState, m: JoinOptions): void {
+    if (m.name !== undefined) p.name = sanitizeName(m.name);
+    if (!p.name) p.name = 'Racer';
+    if (m.carId !== undefined) p.carId = sanitizeCar(m.carId);
+    if (m.paint !== undefined) p.paint = sanitizeColor(m.paint, p.paint);
+    if (m.finish !== undefined) p.finish = sanitizeFinish(m.finish);
+    if (typeof m.driver === 'string') p.driver = m.driver.slice(0, 400);
+    if (typeof m.level === 'number' && Number.isFinite(m.level)) p.level = Math.max(1, Math.min(999, Math.round(m.level)));
+  }
+
+  private settings(): RoomSettings {
+    const s = this.state.settings;
+    return sanitizeSettings(DEFAULT_SETTINGS, { mode: s.mode, track: s.track, laps: s.laps, bots: s.bots, drag: s.drag, driftTime: s.driftTime, collisions: s.collisions });
+  }
+
+  private applySettings(v: RoomSettings): void {
+    const s = this.state.settings;
+    s.mode = v.mode; s.track = v.track; s.laps = v.laps; s.bots = v.bots; s.drag = v.drag; s.driftTime = v.driftTime; s.collisions = v.collisions;
+  }
+
+  private allReady(): boolean {
+    for (const p of this.state.players.values()) if (!p.bot && !p.spectator && p.connected && p.id !== this.state.hostId && !p.ready) return false;
+    return true;
+  }
+
+  private pushChat(from: string, name: string, text: string, system: boolean): void {
+    const c = new ChatState();
+    c.from = from; c.name = name; c.text = text; c.t = serverNow(); c.system = system;
+    this.state.chat.push(c);
+    while (this.state.chat.length > NET.chatHistory) this.state.chat.shift();
+  }
+
+  private startCountdown(): void {
+    const settings = this.settings();
+    const now = serverNow();
+    const start = now + MODES.countdownLeadMs + MODES.countdownSec * 1000;
+    this.runner = new RaceRunner(settings, start);
+    const racers = [...this.state.players.values()].filter((p) => p.connected || p.bot).sort((a, b) => a.joinOrder - b.joinOrder);
+    racers.forEach((p, i) => {
+      p.spectator = false;
+      p.slot = i;
+      p.pos = i + 1; p.lap = 0; p.cp = 0; p.finished = false; p.finishTime = 0; p.bestLap = 0; p.lastLap = 0; p.dnf = false; p.score = 0;
+      this.runner!.addRacer(p.id, p.carId, i);
+    });
+    for (const p of this.state.players.values()) if (!racers.includes(p)) p.spectator = true;
+    this.state.raceSeq++;
+    this.state.countdownEnd = start;
+    this.state.raceStart = start;
+    this.state.raceDeadline = settings.mode === 'drift' ? start + settings.driftTime * 1000 : 0;
+    this.state.phase = 'countdown';
+    this.phaseTimer?.clear();
+    this.phaseTimer = this.clock.setTimeout(() => { if (this.state.phase === 'countdown') this.state.phase = 'racing'; }, start - now);
+    this.lock();
+  }
+
+  private toLobby(): void {
+    this.runner = null;
+    this.state.phase = 'lobby';
+    for (const p of this.state.players.values()) { p.ready = false; p.spectator = false; }
+    this.phaseTimer?.clear();
+    this.unlock();
+  }
+
+  private onSnap(c: Client, m: unknown): void {
+    const ph = this.state.phase;
+    if (!this.runner || (ph !== 'countdown' && ph !== 'racing') || !Array.isArray(m)) return;
+    const s = unpackSnap(m);
+    if (!s) return;
+    const ev = this.runner.onSnap(c.sessionId, s, m as number[], serverNow());
+    if (!ev) return;
+    for (const e of ev) {
+      if (e.type === 'checkpoint') c.send(MSG.raceEvent, e);
+      else this.broadcast(MSG.raceEvent, e);
+      if (e.type === 'finish' && !this.runner.firstFinishAt) {
+        this.runner.firstFinishAt = serverNow();
+        if (this.state.settings.mode !== 'drift') this.state.raceDeadline = serverNow() + MODES.finishGraceSec * 1000;
+      }
+    }
+  }
+
+  private tick(): void {
+    const r = this.runner;
+    if (!r || (this.state.phase !== 'countdown' && this.state.phase !== 'racing')) return;
+    const now = serverNow();
+    const pend = r.takePending();
+    if (pend) this.broadcast(MSG.snaps, { t: now, s: pend });
+    for (const row of r.standings()) {
+      const p = this.state.players.get(row.id);
+      if (!p) continue;
+      p.pos = row.pos; p.lap = row.lap; p.cp = row.cp; p.finished = row.finished; p.finishTime = row.finishTime;
+      p.bestLap = row.bestLap; p.lastLap = row.lastLap; p.dnf = row.dnf; p.score = row.score;
+    }
+    if (this.state.phase !== 'racing') return;
+    const deadline = this.state.raceDeadline;
+    if (r.allDone() || (deadline && now >= deadline)) {
+      if (this.state.settings.mode === 'drift') r.finishAllAt(now - r.startAt);
+      for (const p of this.state.players.values()) if (!p.spectator) r.markDnf(p.id);
+      for (const row of r.standings()) {
+        const p = this.state.players.get(row.id);
+        if (p) { p.pos = row.pos; p.finished = row.finished; p.finishTime = row.finishTime; p.dnf = row.dnf; p.score = row.score; }
+      }
+      this.state.phase = 'results';
+    }
+  }
+}

@@ -1,0 +1,59 @@
+// Main menu: name entry, create lobby, join by code / invite link, test drive.
+import { isRoomCode, normalizeRoomCode } from '../../../shared/sim/protocol';
+import { button, el } from './dom';
+
+export interface MenuActions {
+  create(name: string): Promise<void>;
+  join(name: string, code: string): Promise<void>;
+  testDrive(): void;
+}
+
+export function buildMenu(initialName: string, initialCode: string, actions: MenuActions, error = ''): HTMLElement {
+  const s = el('div', 'screen menu-screen');
+  s.append(el('h1', 'title', 'NITRO LEGENDS'), el('div', 'subtitle', 'ONLINE HYPERCAR RACING'));
+  const col = el('div', 'menu-col panel');
+  const nameLbl = el('label', 'lbl', 'Driver name');
+  const name = el('input', 'txt');
+  name.id = 'name-input';
+  name.maxLength = 16;
+  name.placeholder = 'Your name';
+  name.value = initialName;
+  const err = el('div', 'err', error);
+  const busy = (on: boolean) => { for (const b of col.querySelectorAll('button')) (b as HTMLButtonElement).disabled = on; };
+  const needName = (): string | null => {
+    const n = name.value.trim();
+    if (!n) { err.textContent = 'Enter a name first'; name.focus(); return null; }
+    return n;
+  };
+  const create = button('Create Lobby', async () => {
+    const n = needName(); if (!n) return;
+    busy(true); err.textContent = '';
+    try { await actions.create(n); } catch (e) { err.textContent = `Could not create lobby: ${(e as Error).message || 'server unreachable'}`; busy(false); }
+  }, 'btn primary');
+  create.id = 'create-btn';
+  const code = el('input', 'txt code-input');
+  code.id = 'code-input';
+  code.placeholder = 'CODE';
+  code.maxLength = 5;
+  code.value = initialCode;
+  code.addEventListener('input', () => { code.value = normalizeRoomCode(code.value); });
+  const doJoin = async () => {
+    const n = needName(); if (!n) return;
+    const c = normalizeRoomCode(code.value);
+    if (!isRoomCode(c)) { err.textContent = 'Room codes have 5 characters'; code.focus(); return; }
+    busy(true); err.textContent = '';
+    try { await actions.join(n, c); } catch (e) { err.textContent = (e as Error).message || 'Could not join'; busy(false); }
+  };
+  const join = button('Join', () => void doJoin(), initialCode ? 'btn primary' : 'btn');
+  join.id = 'join-btn';
+  code.addEventListener('keydown', (e) => { if (e.key === 'Enter') void doJoin(); });
+  const joinRow = el('div', 'row');
+  joinRow.append(code, join);
+  const test = button('Test Drive (solo)', () => actions.testDrive(), 'btn ghost');
+  test.id = 'test-drive-btn';
+  col.append(nameLbl, name, create, el('label', 'lbl', 'Join with a code'), joinRow, test, err);
+  s.append(col);
+  s.append(el('div', 'hint', 'W/A/S/D or arrows to drive · Space handbrake · Shift nitro · C camera · R reset · B look back'));
+  setTimeout(() => (initialName ? (initialCode ? join : create) : name).focus(), 0);
+  return s;
+}

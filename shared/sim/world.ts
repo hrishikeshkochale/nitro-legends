@@ -14,9 +14,11 @@ export { RAPIER };
 export const GROUP_WORLD = 0x0001;
 export const GROUP_CAR = 0x0002;
 export const GROUP_RAY = 0x0004;
+export const GROUP_PROXY = 0x0008; // kinematic stand-ins for remote cars (collide with the local car only)
 export const groups = (membership: number, filter: number): number => ((membership & 0xffff) << 16) | (filter & 0xffff);
 export const WORLD_GROUPS = groups(GROUP_WORLD, 0xffff);
-export const CAR_GROUPS = groups(GROUP_CAR, GROUP_WORLD | GROUP_CAR);
+export const CAR_GROUPS = groups(GROUP_CAR, GROUP_WORLD | GROUP_CAR | GROUP_PROXY);
+export const PROXY_GROUPS = groups(GROUP_PROXY, GROUP_CAR);
 export const RAY_GROUPS = groups(GROUP_RAY, GROUP_WORLD);
 
 export interface ImpactEvent { carHandle: number; otherCarHandle: number | null; force: number; dir: { x: number; y: number; z: number } }

@@ -8,6 +8,7 @@ export const MODES = {
   finishGraceSec: 30, // after the winner finishes, others have this long
   checkpointSpacing: 120, // m between checkpoints along the spline
   checkpointRadiusExtra: 6, // m beyond road half-width still counted
+  checkpointMaxGap: 45, // m: a checkpoint only counts if the previous sample was this close to it (anti-shortcut)
   wrongWayAngle: 2.2, // rad between heading and track direction
   wrongWayTime: 1.0,
   resultsHoldSec: 4,
