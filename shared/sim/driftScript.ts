@@ -46,7 +46,7 @@ export class DriftScript {
     }
     if (done || (!v.drift.active && this.phaseT > 0.3)) { this.phase = 'recover'; this.phaseT = 0; return base; }
     const err = Math.abs(b) - D.targetAngle;
-    return { throttle: D.holdThrottle, brake: 0, steer: dir * clamp(err * D.angleGain, -1, 1), handbrake: false, nitro: false };
+    return { throttle: D.holdThrottle, brake: 0, steer: dir * clamp(err * D.angleGain, -1, 1), handbrake: true, nitro: false }; // drift key held
   }
 
   private cornerWithin(dist: number): boolean {

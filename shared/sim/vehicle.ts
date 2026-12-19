@@ -45,6 +45,7 @@ export class Vehicle {
   wallContact = 0; // seconds since last wall hit (0 = touching now)
   lastImpact = 0; // impact force magnitude this step
   lastImpactCar = false;
+  bumpForce = 0; // push from softBump() this step (N)
   timeSinceWall = 99;
   flippedTimer = 0;
   stuckTimer = 0;
@@ -185,6 +186,8 @@ export class Vehicle {
     const L = VEHICLE.suspensionRest, R = VEHICLE.wheelRadius;
     let groundedCount = 0;
     const rearGripMul = this.drift.rearGripMul;
+    // the drift key locks the rear wheels (handbrake) except while it is holding an established drift
+    const hbLock = input.handbrake && !(DRIFT.holdToDrift && this.drift.active && this.drift.duration > DRIFT.handbrakeLockTime);
     const driven = this.phys.frontDrive > 0 ? 4 : 2;
     let tireSum = v3();
     const driftDriveShift = this.drift.active ? DRIFT.driveAlongVelocity : 0;
@@ -242,7 +245,7 @@ export class Vehicle {
         fx += ((driveF * share) / 2) * (wh.front ? 1 : 1 - driftDriveShift);
       }
       if (input.throttle < 0.05 && !reversing && isDriven) fx -= Math.sign(vLong) * VEHICLE.engineBrake * m / driven;
-      const handbrakeRear = input.handbrake && !wh.front;
+      const handbrakeRear = hbLock && !wh.front;
       if (brake > 0) fx -= Math.sign(vLong) * VEHICLE.brakeDecel * m * brake * (wh.front ? VEHICLE.brakeFront : 1 - VEHICLE.brakeFront) / 2;
       if (handbrakeRear) fx -= Math.sign(vLong) * DRIFT.handbrakeLongMu * f;
       fx -= Math.sign(vLong) * VEHICLE.rollingResistance * f;
@@ -288,7 +291,7 @@ export class Vehicle {
     if (this.drift.active && len(vH) > 1) {
       if (driveF > 0) body.applyImpulse(scale(vHat, driveF * driftDriveShift * dt), true);
       const along = dot(tireSum, vHat);
-      if (along < 0 && brake === 0 && !input.handbrake) body.applyImpulse(scale(vHat, -along * DRIFT.momentumKeep * dt), true);
+      if (along < 0 && brake === 0 && !hbLock) body.applyImpulse(scale(vHat, -along * DRIFT.momentumKeep * dt), true);
     }
 
     // aero: drag + downforce
@@ -348,8 +351,11 @@ export class Vehicle {
         + VEHICLE.lowSpeedYawBoost * clamp(1 - Math.abs(vF) / VEHICLE.lowSpeedYawRef, 0, 1);
       const target = clamp((-vF * Math.tan(this.steerAngle)) / this.wheelbase, -maxYaw, maxYaw);
       const yaw = dot(w, up);
-      const k = 1 - Math.exp(-VEHICLE.steerAssistYaw * 8 * dt);
-      const d = (target - yaw) * k * (input.handbrake ? 0 : 1);
+      // turning in follows the steering smoothly (slow gain); rotation the steering no longer asks for, after the
+      // key is let go or after a knock, is shed at once (fast gain) so the car never keeps turning by itself
+      const keep = yaw * target <= 0 ? 0 : Math.sign(yaw) * Math.min(Math.abs(yaw), Math.abs(target));
+      const kIn = 1 - Math.exp(-VEHICLE.steerAssistYaw * 8 * dt), kShed = 1 - Math.exp(-VEHICLE.yawSettleRate * dt);
+      const d = ((keep - yaw) * kShed + (target - keep) * kIn) * (input.handbrake ? 0 : 1);
       body.setAngvel(add(w, scale(up, d)), true);
     }
   }
@@ -363,6 +369,9 @@ export class Vehicle {
       if (e.force > this.lastImpact) { this.lastImpact = e.force; this.lastImpactCar = e.otherCarHandle !== null; }
       if (e.otherCarHandle === null) this.timeSinceWall = 0;
     }
+    // soft bumps (softBump.ts) are not solver contacts: report them like an impact for sparks, shake and sound
+    if (this.bumpForce > this.lastImpact) { this.lastImpact = this.bumpForce; this.lastImpactCar = true; }
+    this.bumpForce = 0;
     this.updateResetChecks(dt);
   }
 

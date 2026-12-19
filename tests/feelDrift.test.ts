@@ -33,9 +33,9 @@ function driftScript(v: Vehicle, t: number, turnDir: number, open: boolean): Veh
   if (t < 0.25) return { ...IDLE, throttle: 0.4, steer: turnDir, handbrake: true };
   const b = v.drift.angle;
   const dir = Math.sign(b) || -turnDir;
-  if (open) return { ...IDLE, throttle: 0.7, steer: dir * 0.35 };
+  if (open) return { ...IDLE, throttle: 0.7, steer: dir * 0.35, handbrake: true };
   const err = Math.abs(b) - 0.62;
-  return { ...IDLE, throttle: 0.75, steer: dir * clamp(err * 4, -1, 1) };
+  return { ...IDLE, throttle: 0.75, steer: dir * clamp(err * 4, -1, 1), handbrake: true }; // the drift key stays held
 }
 
 async function driftAt(carId: string, apexS: number, open = false): Promise<DriftRun> {

@@ -30,7 +30,7 @@ describe('driving feel: nitro', () => {
     while (t < 2) {
       const b = v.drift.angle;
       const inp = t < 0.25 ? { ...IDLE, throttle: 0.4, steer: -1, handbrake: true }
-        : { ...IDLE, throttle: 0.75, steer: (Math.sign(b) || 1) * clamp((Math.abs(b) - 0.62) * 4, -1, 1) };
+        : { ...IDLE, throttle: 0.75, steer: (Math.sign(b) || 1) * clamp((Math.abs(b) - 0.62) * 4, -1, 1), handbrake: true };
       step(pw, v, inp);
       t += DT;
     }

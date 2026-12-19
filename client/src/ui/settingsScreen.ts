@@ -11,7 +11,7 @@ export interface SettingsHooks {
 }
 
 const KEYS: [string, string][] = [
-  ['Drive', 'W A S D / Arrow keys'], ['Drift', 'X'], ['Brake', 'S / Space'], ['Nitro', 'Shift'], ['Shift up / down (drag)', 'E / Q'],
+  ['Drive', 'W A S D / Arrow keys'], ['Drift (hold)', 'X'], ['Brake', 'S / Space'], ['Nitro', 'Shift'], ['Shift up / down (drag)', 'E / Q'],
   ['Camera', 'C'], ['Look back', 'B'], ['Reset car', 'R'], ['Pause', 'Esc'],
 ];
 const PAD: [string, string][] = [

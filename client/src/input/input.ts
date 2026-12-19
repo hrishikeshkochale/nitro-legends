@@ -7,6 +7,8 @@ export interface Controls extends VehicleInput {
   reset: boolean; // edge-triggered
   lookBack: boolean;
   pause: boolean; // edge-triggered
+  /** true when `steer` is the raw arrow-key state (-1 / 0 / 1) and still needs KeySteer shaping; false for a stick */
+  keySteer: boolean;
 }
 
 const STEER_KEYS_L = ['KeyA', 'ArrowLeft'];
@@ -67,6 +69,7 @@ export class Input {
     this.padEdges.clear();
     const now = new Set<string>();
     let steer = (this.any(STEER_KEYS_R) ? 1 : 0) - (this.any(STEER_KEYS_L) ? 1 : 0);
+    let keySteer = true;
     let throttle = this.any(THROTTLE_KEYS) ? 1 : 0;
     let brake = this.any(BRAKE_KEYS) ? 1 : 0;
     let handbrake = this.any(INPUT.driftKeys as string[]);
@@ -75,7 +78,7 @@ export class Input {
       const ax = (p.axes[0] ?? 0) - (this.padRest[0] ?? 0); // measured from the stick's own resting point
       const dz = INPUT.padDeadzone;
       // keyboard steering always wins over the stick
-      if (steer === 0 && Math.abs(ax) > dz) steer = Math.sign(ax) * ((Math.abs(ax) - dz) / (1 - dz));
+      if (steer === 0 && Math.abs(ax) > dz) { steer = Math.sign(ax) * ((Math.abs(ax) - dz) / (1 - dz)); keySteer = false; }
       throttle = Math.max(throttle, p.buttons[7]?.value ?? 0);
       brake = Math.max(brake, p.buttons[6]?.value ?? 0);
       handbrake = handbrake || !!p.buttons[0]?.pressed || !!p.buttons[5]?.pressed;
@@ -87,7 +90,7 @@ export class Input {
     }
     this.padPrev = now;
     const c: Controls = {
-      steer, throttle, brake, handbrake, nitro,
+      steer, throttle, brake, handbrake, nitro, keySteer,
       shiftUp: this.edge('KeyE') || this.padEdges.has('shiftUp'),
       shiftDown: this.edge('KeyQ') || this.padEdges.has('shiftDown') || this.padEdges.has('shiftDown2'),
       camera: this.edge('KeyC') || this.padEdges.has('camera'),
@@ -97,7 +100,7 @@ export class Input {
     };
     this.pressed.clear();
     if (!this.enabled) { c.steer = c.throttle = c.brake = 0; c.handbrake = c.nitro = false; }
-    if (this.override) Object.assign(c, this.override);
+    if (this.override) { Object.assign(c, this.override); c.keySteer = false; }
     return c;
   }
 

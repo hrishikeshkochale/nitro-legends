@@ -87,8 +87,8 @@ export function updateDrift(st: DriftState, veh: Vehicle, input: VehicleInput, b
   if (Math.abs(beta) > DRIFT.dirSwitchAngle && Math.sign(beta) !== st.dir) st.dir = Math.sign(beta);
   const dir = st.dir;
   const into = -input.steer * dir; // +1 steering into the drift, -1 full countersteer
-  // lifting off (no handbrake) releases the drift: the controller straightens the car and rear grip comes back
-  const lifted = input.throttle < DRIFT.liftThrottle && !input.handbrake;
+  // letting go of the drift key releases the drift: the controller straightens the car and rear grip comes back
+  const lifted = !input.handbrake && (DRIFT.holdToDrift || input.throttle < DRIFT.liftThrottle);
   const steerAdj = into >= 0 ? into * DRIFT.steerAngleRange : into * DRIFT.counterAngleRange;
   const target = lifted ? 0 : clamp(
     DRIFT.targetAngle + steerAdj + (input.throttle - 0.5) * DRIFT.throttleAngle,
@@ -96,7 +96,7 @@ export function updateDrift(st: DriftState, veh: Vehicle, input: VehicleInput, b
   );
   const stat = veh.phys.driftStat - 5;
   const spinning = Math.abs(beta) > DRIFT.spinGuardAngle;
-  const gain = ((rwd ? DRIFT.assistGainRWD : DRIFT.assistGainAWD) + stat * DRIFT.assistGainPerStat) * (spinning ? DRIFT.spinGuardGain : 1);
+  const gain = ((rwd ? DRIFT.assistGainRWD : DRIFT.assistGainAWD) + stat * DRIFT.assistGainPerStat) * (spinning ? DRIFT.spinGuardGain : lifted ? DRIFT.releaseGain : 1);
   const desiredBetaRate = gain * (dir * target - beta);
   const targetYaw = st.velRate + desiredBetaRate;
   const yaw = veh.body.angvel().y;

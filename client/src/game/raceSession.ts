@@ -7,6 +7,7 @@ import { PhysicsWorld } from '../../../shared/sim/world';
 import { Vehicle, VehicleInput } from '../../../shared/sim/vehicle';
 import { BotDriver } from '../../../shared/sim/botDriver';
 import { DriftScript } from '../../../shared/sim/driftScript';
+import { KeySteer } from '../../../shared/sim/keySteer';
 import { toKmh } from '../../../shared/math';
 import { Gfx } from '../render/gfx';
 import { CameraRig } from '../render/cameraRig';
@@ -66,6 +67,8 @@ export class RaceSession {
   /** Esc / Start pressed. */
   onPause: (() => void) | null = null;
   private lastSteerDir = 0;
+  /** arrow keys are on/off: this ramps them into progressive steering (taps = small corrections) */
+  private readonly keySteer = new KeySteer();
 
   constructor(readonly gfx: Gfx, readonly input: Input, uiRoot: HTMLElement, readonly cfg: SessionConfig) {
     this.scene = new TrackScene(gfx, cfg.trackId);
@@ -145,6 +148,8 @@ export class RaceSession {
     this.cam.lookBack = c.lookBack;
     if (c.reset && !this.frozen) this.vehicle.resetToTrack();
     let inp: VehicleInput = c;
+    if (c.keySteer) inp = { ...c, steer: this.keySteer.update(c.steer, this.vehicle.speed, Math.min(dt, 0.1)) };
+    else this.keySteer.reset(c.steer);
     // the autopilot only drives once controls are live, so its stuck timer can't fire during the countdown
     if (this.autopilot && this.controlsEnabled) {
       let a = this.autopilot.update(this.vehicle.botView(), dt);

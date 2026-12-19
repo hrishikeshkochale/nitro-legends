@@ -15,6 +15,18 @@ export const INPUT = {
   padWakeButton: 0.5, // ...or a button is pressed this far
   toastMs: 3500,
 } as const;
+/** Keyboard steering: a key is on/off, so the game ramps it (see shared/sim/keySteer.ts). Rates are in full locks per second. */
+export const KEY_STEER = {
+  startRate: 0.9, // steering speed the instant a key goes down (a tap = a small correction)
+  startRateHigh: 0.6, // same at speedRef and above
+  fullRate: 7, // steering speed once the key has been held for rampTime
+  fullRateHigh: 4.5,
+  rampTime: 0.22, // s for the steering speed to grow from startRate to fullRate
+  rampTimeHigh: 0.34,
+  speedRef: 70, // m/s: the 'High' values apply from here up
+  releaseRate: 16, // back to centre when the key is let go
+  reverseRate: 16, // through the centre when the opposite key is pressed
+} as const;
 export const PROGRESSION = {
   xpPerRace: 100,
   xpPerWin: 150,

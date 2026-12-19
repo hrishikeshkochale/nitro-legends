@@ -16,7 +16,7 @@ test('drift smoke, skid marks, nitro flames and a 10 s performance sample', asyn
   await page.waitForFunction(() => (window as any).__nitro.debug.speedKmh > 110, null, { timeout: 60_000 });
   await set(page, { throttle: 0.5, brake: 0, steer: -1, handbrake: true, nitro: false });
   await page.waitForTimeout(350);
-  await set(page, { throttle: 0.8, brake: 0, steer: 0.1, handbrake: false, nitro: false });
+  await set(page, { throttle: 0.8, brake: 0, steer: 0.1, handbrake: true, nitro: false });
   await page.waitForTimeout(500);
   await shot(page, 'm2-drift-smoke');
   const drifting = await dbg<boolean>(page, 'n.session.vehicle.drift.active || n.session.fx.smoke.count > 5');

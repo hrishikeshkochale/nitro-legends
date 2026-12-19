@@ -81,7 +81,7 @@ export function buildMenu(initialName: string, initialCode: string, actions: Men
   col.append(card, nameLbl, name, create, el('label', 'lbl', 'Join with a code'), joinRow, quick, err);
   s.append(col);
   s.append(el('div', 'build-tag', `build ${__BUILD_ID__}`));
-  s.append(el('div', 'hint', 'W/A/S/D or arrows to drive · X drift · Space brake · Shift nitro · C camera · R reset · B look back · Esc pause'));
+  s.append(el('div', 'hint', 'W/A/S/D or arrows to drive · hold X to drift · Space brake · Shift nitro · C camera · R reset · B look back · Esc pause'));
   setTimeout(() => (initialName ? (initialCode ? join : create) : name).focus(), 0);
   return s;
 }

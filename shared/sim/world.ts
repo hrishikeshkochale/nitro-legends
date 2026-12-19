@@ -2,7 +2,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { PHYSICS } from '../config';
 import { Track } from '../tracks/track';
-import { add, norm, scale, sub } from '../math';
+import { dist } from '../math';
 
 let initPromise: Promise<void> | null = null;
 export function initPhysics(): Promise<void> {
@@ -19,6 +19,8 @@ export const groups = (membership: number, filter: number): number => ((membersh
 export const WORLD_GROUPS = groups(GROUP_WORLD, 0xffff);
 export const CAR_GROUPS = groups(GROUP_CAR, GROUP_WORLD | GROUP_CAR | GROUP_PROXY);
 export const PROXY_GROUPS = groups(GROUP_PROXY, GROUP_CAR);
+/** Stand-ins on the player's machine: never solid, the overlap is handled by softBump.ts. */
+export const GHOST_PROXY_GROUPS = groups(GROUP_PROXY, 0);
 export const RAY_GROUPS = groups(GROUP_RAY, GROUP_WORLD);
 
 export interface ImpactEvent { carHandle: number; otherCarHandle: number | null; force: number; dir: { x: number; y: number; z: number } }
@@ -44,15 +46,11 @@ export class PhysicsWorld {
 
   private buildRoad(): void {
     const { samples, closed } = this.track;
-    const sh = this.track.def.shoulder;
     const verts: number[] = [];
     const idx: number[] = [];
-    for (const s of samples) {
-      const w = s.w + sh + 0.2;
-      const l = add(s.p, scale(s.r, -w));
-      const r = add(s.p, scale(s.r, w));
-      verts.push(l.x, l.y, l.z, r.x, r.y, r.z);
-    }
+    // edges follow the wall line (a little beyond it), which never doubles back inside a tight hairpin
+    const left = this.track.wallLine(-1, PHYSICS.roadBeyondWall), right = this.track.wallLine(1, PHYSICS.roadBeyondWall);
+    for (let i = 0; i < samples.length; i++) verts.push(left[i].x, left[i].y, left[i].z, right[i].x, right[i].y, right[i].z);
     const n = samples.length;
     const segs = closed ? n : n - 1;
     for (let i = 0; i < segs; i++) {
@@ -65,38 +63,29 @@ export class PhysicsWorld {
     this.world.createCollider(desc);
   }
 
+  /**
+   * Walls are one continuous surface per side (a triangle strip with internal-edge fixing), not a row of boxes:
+   * a car sliding along a row of boxes catches on the hidden end face of the next box and stops dead.
+   */
   private buildWalls(): void {
-    const { samples, closed } = this.track;
-    const sh = this.track.def.shoulder;
-    const th = PHYSICS.wallThickness;
-    const H = PHYSICS.wallHeight;
-    const n = samples.length;
-    const stride = 3;
-    const segs = closed ? n : n - 1;
-    for (let i = 0; i < segs; i += stride) {
-      const j = closed ? (i + stride) % n : Math.min(i + stride, n - 1);
-      if (j === i) continue;
-      const A = samples[i], B = samples[j];
-      for (const side of [-1, 1]) {
-        const a = add(A.p, scale(A.r, side * (A.w + sh + th / 2)));
-        const b = add(B.p, scale(B.r, side * (B.w + sh + th / 2)));
-        const d = sub(b, a);
-        const L = Math.hypot(d.x, d.y, d.z);
-        if (L < 0.1) continue;
-        const dn = norm(d);
-        const yaw = Math.atan2(dn.x, dn.z);
-        const pitch = -Math.asin(Math.max(-1, Math.min(1, dn.y)));
-        const cy = Math.cos(yaw / 2), sy = Math.sin(yaw / 2), cx = Math.cos(pitch / 2), sx = Math.sin(pitch / 2);
-        const mid = scale(add(a, b), 0.5);
-        const desc = RAPIER.ColliderDesc.cuboid(th / 2, H / 2 + 0.6, L / 2 + 0.4)
-          .setTranslation(mid.x, mid.y + H / 2 - 0.6, mid.z)
-          .setRotation({ x: cy * sx, y: sy * cx, z: -sy * sx, w: cy * cx })
-          .setFriction(PHYSICS.wallFriction)
-          .setRestitution(PHYSICS.wallRestitution)
-          .setCollisionGroups(WORLD_GROUPS);
-        const c = this.world.createCollider(desc);
-        this.wallColliders.add(c.handle);
+    const n = this.track.samples.length;
+    const segs = this.track.closed ? n : n - 1;
+    for (const side of [-1, 1]) {
+      const verts: number[] = [];
+      const idx: number[] = [];
+      const line = this.track.wallLine(side);
+      for (const b of line) verts.push(b.x, b.y - PHYSICS.wallDepth, b.z, b.x, b.y + PHYSICS.wallHeight, b.z);
+      for (let i = 0; i < segs; i++) {
+        const a = i * 2, b = ((i + 1) % n) * 2;
+        if (dist(line[i], line[(i + 1) % n]) < 1e-6) continue; // points held at a hairpin tip: no surface between them
+        // wound so the face normal points at the road on both sides
+        if (side < 0) idx.push(a, b, a + 1, a + 1, b, b + 1); else idx.push(a, a + 1, b, a + 1, b + 1, b);
       }
+      const desc = RAPIER.ColliderDesc.trimesh(new Float32Array(verts), new Uint32Array(idx), RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES)
+        .setFriction(PHYSICS.wallFriction)
+        .setRestitution(PHYSICS.wallRestitution)
+        .setCollisionGroups(WORLD_GROUPS);
+      this.wallColliders.add(this.world.createCollider(desc).handle);
     }
   }
 

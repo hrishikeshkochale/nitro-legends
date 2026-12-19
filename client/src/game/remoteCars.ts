@@ -7,7 +7,8 @@ import { PlayerView } from '../../../shared/lobby';
 import { RemoteTrack } from '../../../shared/sim/interp';
 import { CarSnap, SNAP_FLAGS } from '../../../shared/sim/protocol';
 import { chassisHalf } from '../../../shared/sim/vehicle';
-import { PROXY_GROUPS } from '../../../shared/sim/world';
+import { GHOST_PROXY_GROUPS } from '../../../shared/sim/world';
+import { BumpSource, softBump } from '../../../shared/sim/softBump';
 import { PaintFinish } from '../render/paint';
 import { CarEntity } from './carEntity';
 import { RaceSession } from './raceSession';
@@ -45,9 +46,8 @@ export class RemoteCars {
       const g = s.scene.track.gridSlot(p.slot);
       proxy = s.pw.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(g.p.x, g.p.y + 1, g.p.z));
       const h = chassisHalf(car);
-      const col = s.pw.world.createCollider(
-        RAPIER.ColliderDesc.cuboid(h.x, h.y, h.z).setCollisionGroups(PROXY_GROUPS).setFriction(0.3).setRestitution(0.1), proxy);
-      s.pw.carColliders.set(col.handle, proxy.handle);
+      // not solid: a stand-in cannot be pushed back, so it shoves the local car through softBump() instead
+      s.pw.world.createCollider(RAPIER.ColliderDesc.cuboid(h.x, h.y, h.z).setCollisionGroups(GHOST_PROXY_GROUPS), proxy);
     }
     rc = { id: p.id, name: p.name, entity, track: new RemoteTrack(), proxy, visible: false, last: null, stepT: 0 };
     this.cars.set(p.id, rc);
@@ -65,10 +65,7 @@ export class RemoteCars {
     const s = this.session;
     const i = s.others.indexOf(rc.entity);
     if (i >= 0) s.others.splice(i, 1);
-    if (rc.proxy) {
-      for (let k = 0; k < rc.proxy.numColliders(); k++) s.pw.carColliders.delete(rc.proxy.collider(k).handle);
-      s.pw.world.removeRigidBody(rc.proxy);
-    }
+    if (rc.proxy) s.pw.world.removeRigidBody(rc.proxy);
     rc.entity.dispose();
     this.cars.delete(id);
   }
@@ -110,15 +107,18 @@ export class RemoteCars {
     }
   }
 
-  /** Each physics step: move kinematic proxies along the rendered pose (extrapolated by velocity). */
+  /** Each physics step: move kinematic proxies along the rendered pose (extrapolated by velocity) and bump the local car. */
   private stepProxies(dt: number): void {
+    const near: BumpSource[] = [];
     for (const rc of this.cars.values()) {
       if (!rc.proxy || !rc.visible) continue;
       rc.stepT += dt;
       const p = rc.track.pose;
       rc.proxy.setNextKinematicTranslation({ x: p.p.x + p.v.x * rc.stepT, y: p.p.y + p.v.y * rc.stepT, z: p.p.z + p.v.z * rc.stepT });
       rc.proxy.setNextKinematicRotation(p.q);
+      near.push({ body: rc.proxy, velocity: p.v });
     }
+    if (!this.session.spectating) softBump(this.session.vehicle, near, dt);
   }
 
   dispose(): void {

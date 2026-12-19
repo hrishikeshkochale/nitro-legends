@@ -7,7 +7,10 @@ export const PHYSICS = {
   wallFriction: 0.05, // walls are slippery so cars scrape along instead of sticking
   wallRestitution: 0.15,
   wallHeight: 1.6,
-  wallThickness: 0.6,
+  wallDepth: 1.2, // m the wall surface reaches below the road edge
+  roadBeyondWall: 0.2, // m the road collision surface continues past the wall line
+  wallMinStep: 0.2, // m of forward progress a wall point must make over the previous one (inside of hairpins)
+  wallTipBlend: 8, // wall points either side of a hairpin tip over which its height step is blended
   carRestitution: 0.25,
   carFriction: 0.3,
   killPlaneBelowTrack: 40, // reset if this far under lowest road point
@@ -57,7 +60,7 @@ export const VEHICLE = {
   steerSpeedCurve: 1.25,
   steerRate: 4.8, // rad/s of input change at standstill
   steerRateHigh: 2.4, // rad/s of input change at steerSpeedRef (keyboard taps turn in smoothly at speed)
-  steerReturnRate: 7,
+  steerReturnRate: 18, // wheels re-centre in well under 0.1 s so the car stops turning when the key is let go
   driftSteerBonus: 0.22, // extra steer range during drift for countersteer (rad)
 
   // Engine & drivetrain
@@ -89,6 +92,7 @@ export const VEHICLE = {
   airDampingAng: 2.2,
   groundUprightTorque: 2.5,
   steerAssistYaw: 0.45, // blends yaw rate toward steering target at low/mid speed
+  yawSettleRate: 30, // 1/s: how fast rotation beyond what the steering asks for is shed (car stops turning when the key is let go)
   // Grip-mode assists (outside drifts)
   steerSlipMargin: 1.4, // max steer = angle for a grip-limited turn + this x slipPeak (no front scrub at speed)
   yawGripMargin: 1.05, // the steering assist never asks for more yaw than the tyres can hold (x grip limit)
@@ -138,7 +142,10 @@ export const DRIFT = {
   maxAssistYawAccel: 14, // rad/s^2
   spinGuardAngle: 0.95, // rad (~55 deg): past this the drift assist pulls back hard so a drift never becomes a spin
   spinGuardGain: 3, // gain multiplier beyond spinGuardAngle (also lifts the AWD yaw limit)
-  liftThrottle: 0.15, // below this throttle (no handbrake) the drift is released
+  holdToDrift: true, // the drift lasts only while the drift key is held; letting go straightens the car
+  handbrakeLockTime: 0.25, // s the rear wheels stay locked at the start of a held drift (the flick); after that the key just holds the slide
+  releaseGain: 2.2, // drift controller gain multiplier while straightening after the key is released
+  liftThrottle: 0.15, // below this throttle (no handbrake) the drift is released (holdToDrift off)
   recoverRate: 2.5, // 1/s, rear grip returns to normal while recovering
   momentumKeep: 0.75, // fraction of lateral tyre drag returned along velocity
   driveAlongVelocity: 0.6, // fraction of drive force applied along velocity in drift
@@ -160,6 +167,14 @@ export const NITRO = {
   nearMissMinRelSpeed: 12,
   nearMissCooldown: 1.5,
   minAirTime: 0.25,
+} as const;
+
+/** Car-to-car contact on the player's own car (see shared/sim/softBump.ts). */
+export const BUMP = {
+  stiffness: 60, // m/s^2 of push per metre the two cars overlap
+  damping: 9, // m/s^2 of push per m/s the other car is closing in
+  maxAccel: 32, // m/s^2: hardest push another car can give (a shove, never a launch)
+  range: 9, // m between centres: beyond this the overlap test is skipped
 } as const;
 
 export const RESET = {
