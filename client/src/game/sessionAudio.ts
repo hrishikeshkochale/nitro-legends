@@ -4,7 +4,7 @@ import { audio } from '../audio/audioCore';
 import { EngineSound } from '../audio/engineSound';
 import { LoopSfx, sfx } from '../audio/sfx';
 import { Vehicle } from '../../../shared/sim/vehicle';
-import { AUDIO } from '../../../shared/config';
+import { AUDIO, FX } from '../../../shared/config';
 import { Input } from '../input/input';
 import { CarEntity } from './carEntity';
 
@@ -31,6 +31,7 @@ export class SessionAudio {
     this.engine.update(v.gearbox.rpmNorm, load, vol);
     let slip = 0;
     for (const w of v.wheels) if (w.contact) slip = Math.max(slip, w.skid);
+    if (slip < FX.skidMinSlip) slip = 0; // screech only where smoke and skid marks show too
     const quiet = this.muted || this.localOff;
     this.loops.update(quiet ? 0 : slip, v.nitroActive && !quiet);
     if (v.nitroActive && !this.wasNitro) { sfx.nitroStart(); this.input.rumble(0.3, 0.6, 250); }

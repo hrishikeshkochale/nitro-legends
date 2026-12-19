@@ -66,7 +66,7 @@ Useful URL options:
 A connected controller is only used after you press one of its buttons or move its stick; a message then shows its name. The gamepad rumbles on nitro, impacts and scrapes; you can turn this off in Settings. When spectating, ← / → switch between racers.
 
 **Driving tips**
-- Cars only drift when you hold **X** while turning. Countersteer to hold the angle and use the throttle to control it; let go of the throttle or countersteer hard to straighten up. Without X the cars stay on grip. Drifting fills nitro, and so do slipstreaming, near misses and air time.
+- Cars only drift while you hold **X** and turn (let go of X and the car straightens up). Countersteer to hold the angle and use the throttle to control it; let go of the throttle or countersteer hard to straighten up. Without X the cars stay on grip. Drifting fills nitro, and so do slipstreaming, near misses and air time.
 - Rear-wheel-drive cars drift more easily. All-wheel-drive cars grip harder.
 
 ## Game modes

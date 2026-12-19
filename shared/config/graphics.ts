@@ -36,7 +36,7 @@ export const FX = {
   smokeEmitPerSec: 18,
   skidWidth: 0.28,
   skidFadeSec: 14,
-  skidMinSlip: 0.22,
+  skidMinSlip: 0.35, // ordinary hard cornering peaks ~0.2; drifts and burnouts reach 0.8+
   sparkCount: 160,
   sparkLife: 0.45,
   flameLength: 0.9,

@@ -11,9 +11,9 @@ export const CAMERA = {
   hood: { forward: 0.4, height: 1.05 },
   bumper: { forward: 2.35, height: 0.55 },
   followStiffness: 9, // 1/s position smoothing
-  yawStiffness: 6.5, // 1/s heading smoothing
+  yawStiffness: 10, // 1/s heading smoothing (stiffer: normal turns do not look like slides)
   speedPullback: 1.6, // extra distance at top speed
-  driftSwing: 0.35, // camera swings toward velocity in drifts
+  driftSwing: 0.15, // camera swings toward velocity in drifts (small: only real X drifts show it)
   shakeNitro: 0.05,
   shakeImpact: 0.25,
   shakeDecay: 6,

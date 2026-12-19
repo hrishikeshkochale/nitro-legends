@@ -47,11 +47,14 @@ async function start() {
   log('hard left without X', await st()); console.log('  max slide', max, 'deg, drift', drift);
   await page.close();
 }
-{ // 4: X + left = drift
+{ // 4: hold X + left = drift; let go of X = straighten up
   const { page, st } = await start();
-  await page.keyboard.down('ArrowLeft'); await page.keyboard.down('KeyX'); await page.waitForTimeout(300); await page.keyboard.up('KeyX');
+  await page.keyboard.down('ArrowLeft'); await page.keyboard.down('KeyX');
   let max = 0, drift = false; for (let i = 0; i < 6; i++) { await page.waitForTimeout(200); const s = await st(); max = Math.max(max, Math.abs(s.slide)); drift ||= s.drift; }
-  log('X tap + left', await st()); console.log('  max slide', max, 'deg, drift', drift);
+  log('hold X + left', await st()); console.log('  max slide', max, 'deg, drift', drift);
+  await page.keyboard.up('KeyX'); await page.keyboard.up('ArrowLeft');
+  await page.waitForTimeout(1200);
+  log('1.2 s after letting go of X', await st());
   await page.close();
 }
 { // 5: the controller takes over only once used
